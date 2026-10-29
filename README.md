@@ -1,7 +1,7 @@
 # ML Analysis Application: Project Plan and Team Guide
 
 > A Python application that lets a user **import, explore, clean, model, evaluate, visualize and export** the results of a dataset, using the classic Machine Learning algorithms.
-> This README is both the **Scrum plan** (5 weeks, team of 3) and the **technical handbook** (every concept and tool you need).
+> This README is both the **Scrum plan** (5 weeks, team of 4) and the **technical handbook** (every concept and tool you need).
 
 ---
 
@@ -60,7 +60,7 @@ Give students hands-on experience in programming and machine learning by buildin
 ## 2. Assumptions and questions to clarify first
 
 **Assumptions of this plan**
-- Team of **3 students**, about **12 to 15 hours per week each**.
+- Team of **4 students**, about **12 to 15 hours per week each** (roughly 50 to 60 team-hours per week).
 - **5 one-week sprints** (a 4-week variant is in [section 8](#8-variant-4-week-plan)).
 - The algorithms are used through **scikit-learn**.
 
@@ -119,7 +119,7 @@ ml_app/
 ```
 
 ### Two design rules
-1. **The UI never contains ML logic.** `pages/` only calls `core/`. This makes the code testable and lets three people work in parallel without merge conflicts.
+1. **The UI never contains ML logic.** `pages/` only calls `core/`. This makes the code testable and lets four people work in parallel without merge conflicts.
 2. **Task type is detected automatically.** After the user picks a target column, the app shows only compatible algorithms:
 
 | Target column | Task | Algorithms offered |
@@ -160,15 +160,15 @@ Import data -> Explore -> Preprocess -> Split train/test -> Choose model -> Trai
 | **Spike** | A short time-boxed investigation (e.g. "can we call the Kaggle API?") |
 | **Technical debt** | Shortcuts that will cost time later |
 
-### 5.2 Roles (all 3 still write code)
+### 5.2 Roles (all 4 still write code)
 
 | Role | Responsibility |
 |---|---|
 | **Product Owner (PO)** | Owns priorities and acceptance criteria; speaks for the instructor and the users |
 | **Scrum Master (SM)** | Runs ceremonies, removes blockers, protects the process |
-| **Developers** | All three members |
+| **Developers** | All four members (the PO and SM also develop) |
 
-**Rotate PO and SM every sprint** so everyone experiences both roles.
+**Rotate PO and SM every sprint** so everyone experiences both roles. With 4 people, the PO and SM are two different people each sprint, and the other two are full-time developers that sprint. By Sprint 4, everyone has held a role.
 
 ### 5.3 Ceremonies
 
@@ -193,11 +193,12 @@ Import data -> Explore -> Preprocess -> Split train/test -> Choose model -> Trai
 
 | Member | Focus |
 |---|---|
-| **Dev A: Data and UI** | Ingestion, preprocessing, exploration charts, navigation |
-| **Dev B: Modeling** | Model framework, all algorithms, hyperparameters |
-| **Dev C: Evaluation, Viz, Export, Docs, QA** | Metrics, result plots, export, tests, tutorials |
+| **Dev A: Data and Preprocessing** | Ingestion, cleaning, encoding, scaling, platform import |
+| **Dev B: Modeling** | Model framework, algorithms, hyperparameters, neural network |
+| **Dev C: Evaluation and Visualization** | Metrics, cross-validation, exploration charts, result plots, comparison |
+| **Dev D: UI, Export, Docs and QA** | Navigation and UX, export, unit tests, README, tutorials, final demo |
 
-**Pair-program** the hardest stories: the model framework, the neural network, and the report export.
+**Pair-program** the hardest stories: the model framework, the neural network, and the report export. With 4 people, you can also run **two pairs** on the biggest stories, or have one person act as a dedicated code reviewer each sprint.
 
 ### 5.6 Team board
 
@@ -287,13 +288,14 @@ Keep one **burndown chart per sprint**; together with the review notes and retro
 
 | Dev | Work |
 |---|---|
-| **A** | T2 UI skeleton, US1 and US2 loaders, US5 overview |
-| **B** | US14 model factory, US15 linear regression (simple, multiple, polynomial via `PolynomialFeatures`), US12 split |
-| **C** | T1 repo, lint, Git rules, board; US24 regression metrics |
+| **A** | US1 and US2 loaders, US5 overview |
+| **B** | US14 model factory, US15 linear regression (simple, multiple, polynomial via `PolynomialFeatures`) |
+| **C** | US24 regression metrics, US12 target/feature selection and split |
+| **D** | T1 repo, lint, Git rules, board; T2 UI skeleton and navigation |
 
 - **Everyone also learns:** Git flow, pandas basics, the scikit-learn `fit` / `predict` API.
 - **Demo:** end-to-end flow on the California Housing dataset.
-- **Velocity check:** compare completed points with 29. If the gap is above 20%, re-plan the next sprints.
+- **Velocity check:** compare completed points with 29. If the gap is above 20%, re-plan the next sprints. With 4 people, you may well exceed 29: if so, pull **Should** stories forward from later sprints.
 
 ### Sprint 2 (Week 2): Data management and exploration
 **Goal:** a user can clean and visualize any dataset.
@@ -301,9 +303,10 @@ Keep one **burndown chart per sprint**; together with the review notes and retro
 
 | Dev | Work |
 |---|---|
-| **A** | US8, US9, US10, US11, US13: preprocessing pipeline with undo |
+| **A** | US8, US9, US10, US11: missing values, outliers, encoding, scaling |
 | **B** | US16 logistic regression, US17 KNN; plug the preprocessing output into models |
-| **C** | US6 and US7 charts, US4 manual dataset |
+| **C** | US6 and US7 exploration charts |
+| **D** | US13 step history with undo, US4 manual dataset, state management in `core/state.py` |
 
 - **Demo:** Titanic dataset: clean, encode, scale, then classify with logistic regression and KNN.
 - **Main risk:** Streamlit state handling. Keep everything in `st.session_state`, with keys documented in `core/state.py`.
@@ -314,9 +317,10 @@ Keep one **burndown chart per sprint**; together with the review notes and retro
 
 | Dev | Work |
 |---|---|
-| **A** | US22 K-Means, US27 clustering metrics, task-type auto-detection |
-| **B** | US18 tree, US19 Naive Bayes, US20 SVM, US21 Random Forest |
-| **C** | US25 classification metrics, US26 cross-validation, US30 and US31 plots |
+| **A** | US22 K-Means, US27 clustering metrics, US19 Naive Bayes, task-type auto-detection |
+| **B** | US18 decision tree, US20 SVM, US21 Random Forest |
+| **C** | US25 classification metrics, US26 cross-validation, US30 regression plots |
+| **D** | US31 classification plots (confusion heatmap, ROC, decision boundary); start unit tests for `core/` |
 
 - **Demo:** Iris and Breast Cancer datasets with every algorithm, with metric tables and plots.
 
@@ -327,8 +331,9 @@ Keep one **burndown chart per sprint**; together with the review notes and retro
 | Dev | Work |
 |---|---|
 | **A** | US37 predict on new data, US35 model export/import |
-| **B** | US23 MLP, US33 loss curve, US28 comparison table (pair with C) |
-| **C** | US32 cluster plot, US34 results export, T3 tests, US38 README |
+| **B** | US23 MLP, US33 loss curve |
+| **C** | US28 comparison table, US32 cluster plot |
+| **D** | US34 results export, T3 unit tests, US38 README |
 
 - **Demo:** compare 5 or more models on one dataset, export the best one, reload it and predict.
 - **Hard rule:** **feature freeze** at the end of this sprint. After it, only bug fixes, docs and polish.
@@ -339,12 +344,14 @@ Keep one **burndown chart per sprint**; together with the review notes and retro
 
 | Dev | Work |
 |---|---|
-| **A** | T4 error handling and UX polish, US3 platform import |
+| **A** | US3 platform import, T4 error handling for data and preprocessing |
 | **B** | US29 GridSearch, review all algorithm explanations |
-| **C** | US36 report export, US40 tutorial, T5 slides |
+| **C** | US36 report export (PDF/HTML), T4 error handling for models and results |
+| **D** | US40 tutorial, T5 final report and slides, UX polish |
 | **All** | US39 (each person documents the algorithms they implemented), bug bash, rehearse the final demo |
 
 - **First to drop if time runs out:** US3 and US29.
+- **Note:** with 4 people, the 5-week plan has extra buffer. Use it for testing and documentation rather than adding new features.
 
 ### Retrospective template (every sprint)
 
@@ -355,6 +362,8 @@ Keep one **burndown chart per sprint**; together with the review notes and retro
 ---
 
 ## 8. Variant: 4-week plan
+
+With a team of 4, this variant is realistic. The extra capacity (about 35 to 40 points per sprint) absorbs the merged sprints.
 
 - Remove all **Could** items (US29, US33) and the **Should** stories US3, US4, US36 (about 25 points saved).
 - **Merge Sprints 4 and 5.** Keep the Sprint 4 stories, and do documentation (US38 to US40), T4 and T5 continuously from Sprint 2 onwards.
