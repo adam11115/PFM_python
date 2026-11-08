@@ -8,7 +8,13 @@ from __future__ import annotations
 
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
-from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder
+from sklearn.preprocessing import (
+    MinMaxScaler,
+    OneHotEncoder,
+    OrdinalEncoder,
+    StandardScaler,
+)
+
 
 def split_columns(
     df: pd.DataFrame, target: str | None = None
@@ -335,3 +341,111 @@ def encode_columns(
     if encoders is None:
         encoders = fit_encoders(df, config)
     return apply_encoders(df, encoders)
+
+SCALING_METHODS = ("standard", "minmax")
+
+
+def _validate_scaling_config(df: pd.DataFrame, config: dict[str, str]) -> None:
+    """Check that every column and method of ``config`` is valid.
+
+    Raises:
+        ValueError: for an unknown column or method, a non-numeric (or
+            boolean) column, or a column with missing values.
+    """
+    for column, method in config.items():
+        if column not in df.columns:
+            raise ValueError(f"Unknown column '{column}'.")
+        if method not in SCALING_METHODS:
+            raise ValueError(
+                f"Unknown scaling method '{method}' for column '{column}'. "
+                f"Choose from: {', '.join(SCALING_METHODS)}."
+            )
+        if not is_numeric_dtype(df[column]) or is_bool_dtype(df[column]):
+            raise ValueError(
+                f"Column '{column}' is not numeric: it cannot be scaled."
+            )
+        if df[column].isna().any():
+            raise ValueError(
+                f"Column '{column}' has missing values: handle them before scaling."
+            )
+
+
+def fit_scalers(df: pd.DataFrame, config: dict[str, str]) -> dict:
+    """Learn the scaling statistics of each column (US11).
+
+    For training, call this on the TRAIN set only.
+
+    Args:
+        df: the data to learn from.
+        config: ``{column: method}`` with a method among ``standard``
+            (mean 0, standard deviation 1) and ``minmax`` (range 0 to 1).
+
+    Returns:
+        A dictionary holding the fitted scalers, to give to
+        :func:`apply_scalers`.
+
+    Raises:
+        ValueError: if the config is invalid (see ``_validate_scaling_config``).
+    """
+    _validate_scaling_config(df, config)
+    scalers = {"columns": {}, "standard": None, "minmax": None}
+    classes = {"standard": StandardScaler, "minmax": MinMaxScaler}
+    for method in SCALING_METHODS:
+        columns = [c for c, m in config.items() if m == method]
+        scalers["columns"][method] = columns
+        if columns:
+            scalers[method] = classes[method]().fit(df[columns])
+    return scalers
+
+
+def apply_scalers(df: pd.DataFrame, scalers: dict) -> pd.DataFrame:
+    """Apply scalers learned with :func:`fit_scalers`.
+
+    Args:
+        df: the data to scale. It is never modified: a copy is returned.
+        scalers: the result of :func:`fit_scalers`.
+
+    Returns:
+        A new DataFrame where the configured columns are scaled.
+
+    Note:
+        With ``minmax``, a value outside the range seen during fitting gives
+        a result below 0 or above 1. This is expected.
+
+    Raises:
+        ValueError: if a column is missing or contains missing values.
+    """
+    result = df.copy()
+    for method in SCALING_METHODS:
+        columns = scalers["columns"][method]
+        if not columns:
+            continue
+        for column in columns:
+            if column not in df.columns:
+                raise ValueError(f"Unknown column '{column}'.")
+            if df[column].isna().any():
+                raise ValueError(
+                    f"Column '{column}' has missing values: "
+                    "handle them before scaling."
+                )
+        result[columns] = scalers[method].transform(df[columns])
+    return result
+
+
+def scale_columns(
+    df: pd.DataFrame, config: dict[str, str], scalers: dict | None = None
+) -> pd.DataFrame:
+    """Scale numeric columns in one call.
+
+    Args:
+        df: the dataset (never modified).
+        config: see :func:`fit_scalers`.
+        scalers: optional scalers learned earlier (for example on the train
+            set). If None, they are learned from ``df`` itself.
+
+    Returns:
+        A new DataFrame with the scaled columns.
+    """
+    if scalers is None:
+        scalers = fit_scalers(df, config)
+    return apply_scalers(df, scalers)
