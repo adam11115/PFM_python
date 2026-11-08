@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
-
+from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder
 
 def split_columns(
     df: pd.DataFrame, target: str | None = None
@@ -184,3 +184,154 @@ def handle_missing(
     for column, value in fill_values.items():
         result[column] = result[column].fillna(value)
     return result
+
+MAX_ONEHOT_CATEGORIES = 50
+
+
+def _validate_encoding_config(
+    df: pd.DataFrame, config: dict
+) -> tuple[list[str], dict[str, list]]:
+    """Check an encoding config and return ``(onehot_columns, ordinal_orders)``.
+
+    Raises:
+        ValueError: for an unknown column or encoding type, a column used by
+            two encodings, missing values, too many one-hot categories, or an
+            ordinal order with duplicates or missing values.
+    """
+    unknown_keys = set(config) - {"onehot", "ordinal"}
+    if unknown_keys:
+        raise ValueError(
+            f"Unknown encoding type(s): {sorted(unknown_keys)}. "
+            "Use 'onehot' and/or 'ordinal'."
+        )
+    onehot = list(config.get("onehot", []))
+    ordinal = dict(config.get("ordinal", {}))
+
+    both = set(onehot) & set(ordinal)
+    if both:
+        raise ValueError(f"Column(s) {sorted(both)} cannot use two encodings.")
+
+    for column in onehot + list(ordinal):
+        if column not in df.columns:
+            raise ValueError(f"Unknown column '{column}'.")
+        if df[column].isna().any():
+            raise ValueError(
+                f"Column '{column}' has missing values: handle them before encoding."
+            )
+
+    for column in onehot:
+        n_unique = df[column].nunique()
+        if n_unique > MAX_ONEHOT_CATEGORIES:
+            raise ValueError(
+                f"Column '{column}' has {n_unique} distinct values: one-hot "
+                f"encoding is limited to {MAX_ONEHOT_CATEGORIES}."
+            )
+
+    for column, order in ordinal.items():
+        if len(set(order)) != len(order):
+            raise ValueError(f"The order of column '{column}' has duplicates.")
+        unseen = set(df[column].unique()) - set(order)
+        if unseen:
+            raise ValueError(
+                f"Column '{column}' contains values missing from its order: "
+                f"{sorted(map(str, unseen))}."
+            )
+    return onehot, ordinal
+
+
+def fit_encoders(df: pd.DataFrame, config: dict) -> dict:
+    """Learn the categories of each column to encode (US10).
+
+    For training, call this on the TRAIN set only.
+
+    Args:
+        df: the data to learn from.
+        config: ``{"onehot": [columns], "ordinal": {column: ordered_values}}``.
+
+    Returns:
+        A dictionary holding the fitted encoders, to give to
+        :func:`apply_encoders`.
+
+    Raises:
+        ValueError: if the config is invalid (see ``_validate_encoding_config``).
+    """
+    onehot, ordinal = _validate_encoding_config(df, config)
+    encoders = {
+        "onehot_columns": onehot,
+        "ordinal_columns": list(ordinal),
+        "onehot": None,
+        "ordinal": None,
+    }
+    if onehot:
+        encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False, dtype=int)
+        encoders["onehot"] = encoder.fit(df[onehot])
+    if ordinal:
+        encoder = OrdinalEncoder(
+            categories=[ordinal[column] for column in ordinal],
+            handle_unknown="use_encoded_value",
+            unknown_value=-1,
+            dtype=int,
+        )
+        encoders["ordinal"] = encoder.fit(df[list(ordinal)])
+    return encoders
+
+
+def apply_encoders(df: pd.DataFrame, encoders: dict) -> pd.DataFrame:
+    """Apply encoders learned with :func:`fit_encoders`.
+
+    One-hot columns are replaced by one 0/1 column per category (named
+    ``column_category``). Ordinal columns keep their name and receive
+    integers. A category never seen during fitting gives zeros in every
+    one-hot column and ``-1`` in an ordinal column.
+
+    Args:
+        df: the data to encode. It is never modified: a copy is returned.
+        encoders: the result of :func:`fit_encoders`.
+
+    Raises:
+        ValueError: if a column is missing or contains missing values.
+    """
+    result = df.copy()
+    for kind in ("onehot", "ordinal"):
+        for column in encoders[f"{kind}_columns"]:
+            if column not in df.columns:
+                raise ValueError(f"Unknown column '{column}'.")
+            if df[column].isna().any():
+                raise ValueError(
+                    f"Column '{column}' has missing values: "
+                    "handle them before encoding."
+                )
+
+    if encoders["onehot"] is not None:
+        columns = encoders["onehot_columns"]
+        values = encoders["onehot"].transform(df[columns])
+        new = pd.DataFrame(
+            values,
+            columns=encoders["onehot"].get_feature_names_out(columns),
+            index=df.index,
+        )
+        result = pd.concat([result.drop(columns=columns), new], axis=1)
+
+    if encoders["ordinal"] is not None:
+        columns = encoders["ordinal_columns"]
+        result[columns] = encoders["ordinal"].transform(df[columns])
+    return result
+
+
+def encode_columns(
+    df: pd.DataFrame, config: dict, encoders: dict | None = None
+) -> pd.DataFrame:
+    """Encode categorical columns in one call.
+
+    Args:
+        df: the dataset (never modified).
+        config: see :func:`fit_encoders`.
+        encoders: optional encoders learned earlier (for example on the train
+            set). If None, they are learned from ``df`` itself.
+
+    Returns:
+        A new, encoded DataFrame.
+    """
+    if encoders is None:
+        encoders = fit_encoders(df, config)
+    return apply_encoders(df, encoders)
