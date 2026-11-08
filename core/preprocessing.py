@@ -714,3 +714,179 @@ def build_preprocessor(
         verbose_feature_names_out=False,
     )
     return preprocessor.set_output(transform="pandas")
+
+OUTLIER_METHODS = ("iqr", "zscore")
+OUTLIER_ACTIONS = ("remove", "clip")
+DEFAULT_OUTLIER_THRESHOLDS = {"iqr": 1.5, "zscore": 3.0}
+
+
+def remove_duplicates(
+    df: pd.DataFrame, subset: list[str] | None = None
+) -> pd.DataFrame:
+    """Remove duplicated rows, keeping the first one (US9).
+
+    Args:
+        df: the dataset. It is never modified: a new DataFrame is returned.
+        subset: optional columns to compare. By default, all the columns.
+
+    Returns:
+        A DataFrame without duplicates. The original index is kept.
+
+    Raises:
+        ValueError: if ``subset`` is empty or contains an unknown column.
+
+    Note:
+        Do this BEFORE the train/test split.
+    """
+    if subset is not None:
+        subset = list(subset)
+        if not subset:
+            raise ValueError("The list of columns to compare is empty.")
+        for column in subset:
+            if column not in df.columns:
+                raise ValueError(f"Unknown column '{column}'.")
+    return df.drop_duplicates(subset=subset, keep="first")
+
+
+def compute_outlier_bounds(
+    df: pd.DataFrame,
+    columns: list[str],
+    method: str = "iqr",
+    threshold: float | None = None,
+) -> dict[str, tuple[float, float]]:
+    """Learn the limits beyond which a value is an outlier (US9).
+
+    For training with ``clip``, call this on the TRAIN set only.
+
+    Args:
+        df: the data to learn from.
+        columns: the numeric columns to check.
+        method: ``"iqr"`` (``[Q1 - k*IQR, Q3 + k*IQR]``) or ``"zscore"``
+            (``[mean - k*std, mean + k*std]``).
+        threshold: the factor ``k``. Default: 1.5 for ``iqr``, 3 for
+            ``zscore``.
+
+    Returns:
+        ``{column: (lower_limit, upper_limit)}``. Missing values are ignored.
+
+    Raises:
+        ValueError: for an unknown method or column, a threshold that is not
+            positive, or a column that is not numeric or has no values.
+    """
+    if method not in OUTLIER_METHODS:
+        raise ValueError(
+            f"Unknown method '{method}'. Choose from: {', '.join(OUTLIER_METHODS)}."
+        )
+    if threshold is None:
+        threshold = DEFAULT_OUTLIER_THRESHOLDS[method]
+    if threshold <= 0:
+        raise ValueError("The threshold must be positive.")
+
+    bounds = {}
+    for column in columns:
+        if column not in df.columns:
+            raise ValueError(f"Unknown column '{column}'.")
+        series = df[column]
+        if not is_numeric_dtype(series) or is_bool_dtype(series):
+            raise ValueError(
+                f"Column '{column}' is not numeric: outliers cannot be computed."
+            )
+        values = series.dropna()
+        if values.empty:
+            raise ValueError(f"Column '{column}' has no values.")
+
+        if method == "iqr":
+            q1, q3 = values.quantile(0.25), values.quantile(0.75)
+            spread = q3 - q1
+            low, high = q1 - threshold * spread, q3 + threshold * spread
+        else:  # zscore
+            mean, std = values.mean(), values.std(ddof=0)
+            low, high = mean - threshold * std, mean + threshold * std
+        bounds[column] = (float(low), float(high))
+    return bounds
+
+
+def outlier_mask(
+    df: pd.DataFrame, bounds: dict[str, tuple[float, float]]
+) -> pd.DataFrame:
+    """Flag the outliers: True where a value is outside its limits.
+
+    Missing values are never flagged.
+
+    Raises:
+        ValueError: if a column of ``bounds`` is not in ``df``.
+    """
+    mask = pd.DataFrame(index=df.index)
+    for column, (low, high) in bounds.items():
+        if column not in df.columns:
+            raise ValueError(f"Unknown column '{column}'.")
+        mask[column] = (df[column] < low) | (df[column] > high)
+    return mask
+
+
+def outlier_report(
+    df: pd.DataFrame, bounds: dict[str, tuple[float, float]]
+) -> pd.DataFrame:
+    """Count the outliers of each column, ready to display.
+
+    Returns:
+        A DataFrame with one row per column and the columns ``column``,
+        ``lower``, ``upper``, ``n_outliers`` and ``pct_outliers``.
+    """
+    counts = outlier_mask(df, bounds).sum()
+    n_rows = len(df)
+    return pd.DataFrame(
+        {
+            "column": list(bounds),
+            "lower": [low for low, _ in bounds.values()],
+            "upper": [high for _, high in bounds.values()],
+            "n_outliers": [int(counts[c]) for c in bounds],
+            "pct_outliers": [
+                round(counts[c] / n_rows * 100, 2) if n_rows else 0.0
+                for c in bounds
+            ],
+        }
+    )
+
+
+def handle_outliers(
+    df: pd.DataFrame,
+    bounds: dict[str, tuple[float, float]],
+    action: str = "remove",
+) -> pd.DataFrame:
+    """Remove or cap the outliers (US9).
+
+    Args:
+        df: the dataset. It is never modified: a copy is returned.
+        bounds: the limits learned with :func:`compute_outlier_bounds`.
+        action: ``"remove"`` drops every row having an outlier in one of the
+            columns; ``"clip"`` replaces each outlier by the nearest limit and
+            keeps all the rows.
+
+    Returns:
+        A new DataFrame. With ``remove``, the original index is kept.
+
+    Raises:
+        ValueError: for an unknown action or a column missing from ``df``.
+
+    Note:
+        ``remove`` deletes rows, so do it BEFORE the train/test split. For
+        training, prefer ``clip`` with limits learned on the train set.
+    """
+    if action not in OUTLIER_ACTIONS:
+        raise ValueError(
+            f"Unknown action '{action}'. Choose from: {', '.join(OUTLIER_ACTIONS)}."
+        )
+    result = df.copy()
+    if not bounds:
+        return result
+
+    if action == "remove":
+        outlier_rows = outlier_mask(df, bounds).any(axis=1)
+        return result[~outlier_rows]
+
+    for column, (low, high) in bounds.items():
+        if column not in df.columns:
+            raise ValueError(f"Unknown column '{column}'.")
+        result[column] = result[column].clip(lower=low, upper=high)
+    return result
