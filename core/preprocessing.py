@@ -7,6 +7,7 @@ functions and display the result.
 from __future__ import annotations
 
 import pandas as pd
+from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 
 def split_columns(
@@ -71,3 +72,115 @@ def summarize(df: pd.DataFrame) -> dict:
         "categorical_columns": categorical,
         "numeric_stats": df[numeric].describe() if numeric else None,
     }
+
+STRATEGIES = ("drop_rows", "mean", "median", "mode")
+
+
+def available_strategies(df: pd.DataFrame, column: str) -> list[str]:
+    """Return the missing-value strategies allowed for a column.
+
+    Mean and median only make sense for numeric columns. Boolean, text and
+    category columns can only use ``drop_rows`` or ``mode``.
+
+    Raises:
+        ValueError: if the column does not exist.
+    """
+    if column not in df.columns:
+        raise ValueError(f"Unknown column '{column}'.")
+    if is_numeric_dtype(df[column]) and not is_bool_dtype(df[column]):
+        return list(STRATEGIES)
+    return ["drop_rows", "mode"]
+
+
+def _validate_config(df: pd.DataFrame, config: dict[str, str]) -> None:
+    """Check that every column and strategy of ``config`` is valid."""
+    for column, strategy in config.items():
+        if column not in df.columns:
+            raise ValueError(f"Unknown column '{column}'.")
+        if strategy not in STRATEGIES:
+            raise ValueError(
+                f"Unknown strategy '{strategy}' for column '{column}'. "
+                f"Choose from: {', '.join(STRATEGIES)}."
+            )
+        if strategy not in available_strategies(df, column):
+            raise ValueError(
+                f"Strategy '{strategy}' cannot be used on "
+                f"non-numeric column '{column}'."
+            )
+
+
+def compute_fill_values(df: pd.DataFrame, config: dict[str, str]) -> dict:
+    """Learn the replacement value of each column from ``df``.
+
+    For training, call this on the TRAIN set only, so that no information
+    from the test set leaks into the preprocessing.
+
+    Args:
+        df: the data to learn from.
+        config: ``{column: strategy}``. ``drop_rows`` needs no value.
+
+    Returns:
+        ``{column: value}`` for the columns using mean, median or mode.
+
+    Raises:
+        ValueError: if the config is invalid or a column has no values.
+    """
+    _validate_config(df, config)
+    fill_values = {}
+    for column, strategy in config.items():
+        if strategy == "drop_rows":
+            continue
+        series = df[column]
+        if strategy == "mean":
+            value = series.mean()
+        elif strategy == "median":
+            value = series.median()
+        else:  # mode
+            modes = series.mode()
+            value = modes.iloc[0] if len(modes) else None
+        if value is None or pd.isna(value):
+            raise ValueError(
+                f"Cannot compute the {strategy} of column '{column}': "
+                "the column has no values."
+            )
+        fill_values[column] = value
+    return fill_values
+
+
+def handle_missing(
+    df: pd.DataFrame,
+    config: dict[str, str],
+    fill_values: dict | None = None,
+) -> pd.DataFrame:
+    """Handle missing values column by column (US8).
+
+    Args:
+        df: the dataset. It is never modified: a copy is returned.
+        config: ``{column: strategy}`` with a strategy among ``drop_rows``,
+            ``mean``, ``median`` and ``mode``.
+        fill_values: optional values learned earlier with
+            :func:`compute_fill_values` (for example on the train set). If
+            None, they are computed from ``df`` itself.
+
+    Returns:
+        A new DataFrame without missing values in the configured columns.
+
+    Raises:
+        ValueError: if the config is invalid.
+
+    Note:
+        ``drop_rows`` removes whole rows and learns nothing, so it can be
+        applied before the train/test split.
+    """
+    _validate_config(df, config)
+    result = df.copy()
+
+    drop_columns = [c for c, s in config.items() if s == "drop_rows"]
+    if drop_columns:
+        result = result.dropna(subset=drop_columns)
+
+    if fill_values is None:
+        fill_values = compute_fill_values(result, config)
+    for column, value in fill_values.items():
+        result[column] = result[column].fillna(value)
+    return result
