@@ -14,7 +14,9 @@ from sklearn.preprocessing import (
     OrdinalEncoder,
     StandardScaler,
 )
-
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import Pipeline
 
 def split_columns(
     df: pd.DataFrame, target: str | None = None
@@ -516,3 +518,199 @@ def detect_task(
     if is_integer_valued and n_unique <= max_classes:
         return "classification"
     return "regression"
+
+
+
+_IMPUTER_STRATEGIES = {"mean": "mean", "median": "median", "mode": "most_frequent"}
+
+
+def _is_numeric_feature(series: pd.Series) -> bool:
+    """Return True for numeric columns (booleans are not counted)."""
+    return is_numeric_dtype(series) and not is_bool_dtype(series)
+
+
+def _validate_preprocessor_config(
+    X: pd.DataFrame,
+    missing: dict[str, str],
+    onehot: list[str],
+    ordinal: dict[str, list],
+    scaling: dict[str, str],
+) -> None:
+    """Check the configs given to :func:`build_preprocessor`.
+
+    Only column names and dtypes are read, never the values.
+
+    Raises:
+        ValueError: for an unknown column, strategy or method, ``drop_rows``,
+            a numeric strategy on a text column, a column using two
+            encodings, an order with duplicates, scaling of a one-hot or text
+            column, or a text column left without encoding.
+    """
+    columns = set(X.columns)
+
+    for name, used in (
+        ("missing", missing),
+        ("encoding (one-hot)", onehot),
+        ("encoding (ordinal)", ordinal),
+        ("scaling", scaling),
+    ):
+        for column in used:
+            if column not in columns:
+                raise ValueError(f"Unknown column '{column}' in {name} config.")
+
+    for column, strategy in missing.items():
+        if strategy == "drop_rows":
+            raise ValueError(
+                f"Column '{column}': 'drop_rows' removes rows, which a "
+                "preprocessor cannot do. Apply handle_missing with drop_rows "
+                "BEFORE the train/test split."
+            )
+        if strategy not in _IMPUTER_STRATEGIES:
+            raise ValueError(
+                f"Unknown strategy '{strategy}' for column '{column}'. "
+                f"Choose from: {', '.join(_IMPUTER_STRATEGIES)}."
+            )
+        if strategy in ("mean", "median") and not _is_numeric_feature(X[column]):
+            raise ValueError(
+                f"Strategy '{strategy}' cannot be used on non-numeric "
+                f"column '{column}'."
+            )
+
+    both = set(onehot) & set(ordinal)
+    if both:
+        raise ValueError(f"Column(s) {sorted(both)} cannot use two encodings.")
+    for column, order in ordinal.items():
+        if len(set(order)) != len(order):
+            raise ValueError(f"The order of column '{column}' has duplicates.")
+
+    for column, method in scaling.items():
+        if method not in SCALING_METHODS:
+            raise ValueError(
+                f"Unknown scaling method '{method}' for column '{column}'. "
+                f"Choose from: {', '.join(SCALING_METHODS)}."
+            )
+        if column in onehot:
+            raise ValueError(
+                f"Column '{column}' is one-hot encoded: its 0/1 columns "
+                "should not be scaled."
+            )
+        if column not in ordinal and not _is_numeric_feature(X[column]):
+            raise ValueError(
+                f"Column '{column}' is not numeric: it cannot be scaled."
+            )
+
+    for column in X.columns:
+        is_text = not _is_numeric_feature(X[column]) and not is_bool_dtype(X[column])
+        if is_text and column not in onehot and column not in ordinal:
+            raise ValueError(
+                f"Column '{column}' is not numeric: choose an encoding "
+                "(one-hot or ordinal) or remove it from the features."
+            )
+
+
+def build_preprocessor(
+    X: pd.DataFrame,
+    missing: dict[str, str] | None = None,
+    encoding: dict | None = None,
+    scaling: dict[str, str] | None = None,
+) -> ColumnTransformer:
+    """Build a scikit-learn preprocessor from the user's choices.
+
+    The result can be used in a ``Pipeline`` with a model, in
+    ``cross_val_score`` or in ``GridSearchCV``. Everything is learned from
+    the data given to ``fit`` only, so there is no data leakage.
+
+    For each column, the steps are applied in this order: missing values,
+    encoding, scaling. Columns not mentioned are kept as they are. The output
+    is a DataFrame with clean column names (``city_Rabat``, ``age``...), in
+    the order in which the columns first appear in ``X``.
+
+    Args:
+        X: the input columns (WITHOUT the target). Only column names and
+            dtypes are read, never the values.
+        missing: ``{column: strategy}`` with ``mean``, ``median`` or ``mode``.
+            ``drop_rows`` is refused: apply :func:`handle_missing` with it
+            before the train/test split.
+        encoding: ``{"onehot": [columns], "ordinal": {column: ordered_values}}``.
+        scaling: ``{column: method}`` with ``standard`` or ``minmax``. An
+            ordinal column can be scaled; a one-hot column cannot.
+
+    Returns:
+        An unfitted ``ColumnTransformer``.
+
+    Raises:
+        ValueError: if a config is invalid (see ``_validate_preprocessor_config``).
+
+    Note:
+        A category never seen during ``fit`` gives zeros in every one-hot
+        column and ``-1`` in an ordinal column.
+    """
+    missing = dict(missing or {})
+    encoding = dict(encoding or {})
+    scaling = dict(scaling or {})
+
+    unknown_keys = set(encoding) - {"onehot", "ordinal"}
+    if unknown_keys:
+        raise ValueError(
+            f"Unknown encoding type(s): {sorted(unknown_keys)}. "
+            "Use 'onehot' and/or 'ordinal'."
+        )
+    onehot = list(encoding.get("onehot", []))
+    ordinal = {c: list(o) for c, o in dict(encoding.get("ordinal", {})).items()}
+
+    _validate_preprocessor_config(X, missing, onehot, ordinal, scaling)
+
+    # Columns that need exactly the same steps are processed together.
+    groups: dict[tuple, list[str]] = {}
+    for column in X.columns:
+        impute = missing.get(column)
+        if column in onehot:
+            encode = ("onehot",)
+        elif column in ordinal:
+            encode = ("ordinal", tuple(ordinal[column]))
+        else:
+            encode = None
+        scale = scaling.get(column)
+        if impute is None and encode is None and scale is None:
+            continue
+        groups.setdefault((impute, encode, scale), []).append(column)
+
+    scaler_classes = {"standard": StandardScaler, "minmax": MinMaxScaler}
+    transformers = []
+    for index, ((impute, encode, scale), columns) in enumerate(groups.items()):
+        steps = []
+        if impute is not None:
+            steps.append(
+                ("impute", SimpleImputer(strategy=_IMPUTER_STRATEGIES[impute]))
+            )
+        if encode is not None and encode[0] == "onehot":
+            steps.append(
+                (
+                    "encode",
+                    OneHotEncoder(
+                        handle_unknown="ignore", sparse_output=False, dtype=int
+                    ),
+                )
+            )
+        elif encode is not None:
+            steps.append(
+                (
+                    "encode",
+                    OrdinalEncoder(
+                        categories=[list(encode[1])] * len(columns),
+                        handle_unknown="use_encoded_value",
+                        unknown_value=-1,
+                        dtype=int,
+                    ),
+                )
+            )
+        if scale is not None:
+            steps.append(("scale", scaler_classes[scale]()))
+        transformers.append((f"group{index}", Pipeline(steps), columns))
+
+    preprocessor = ColumnTransformer(
+        transformers=transformers,
+        remainder="passthrough",
+        verbose_feature_names_out=False,
+    )
+    return preprocessor.set_output(transform="pandas")
