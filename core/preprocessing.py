@@ -449,3 +449,70 @@ def scale_columns(
     if scalers is None:
         scalers = fit_scalers(df, config)
     return apply_scalers(df, scalers)
+
+
+TASKS = ("regression", "classification", "clustering")
+MAX_NUMERIC_CLASSES = 10
+MAX_TEXT_CLASSES = 50
+
+
+def detect_task(
+    df: pd.DataFrame,
+    target: str | None = None,
+    max_classes: int = MAX_NUMERIC_CLASSES,
+) -> str:
+    """Suggest the kind of machine learning task for a target column.
+
+    The result is only a suggestion: the interface should let the user
+    correct it.
+
+    Rules:
+        - no target: ``"clustering"``;
+        - text or boolean target: ``"classification"``;
+        - numeric target made of integers (or integer-valued decimals) with
+          at most ``max_classes`` distinct values: ``"classification"``;
+        - any other numeric target: ``"regression"``.
+
+    Args:
+        df: the dataset.
+        target: name of the target column, or None when there is none.
+        max_classes: largest number of distinct integer values still
+            treated as classes.
+
+    Returns:
+        One of ``"regression"``, ``"classification"``, ``"clustering"``.
+
+    Raises:
+        ValueError: if the column does not exist, has no values or a single
+            value, or is a text column with too many distinct values (it
+            looks like an identifier).
+
+    Note:
+        Missing values in the target are ignored for the decision.
+    """
+    if target is None:
+        return "clustering"
+    if target not in df.columns:
+        raise ValueError(f"Unknown column '{target}'.")
+
+    series = df[target].dropna()
+    if series.empty:
+        raise ValueError(f"Column '{target}' has no values.")
+    n_unique = series.nunique()
+    if n_unique < 2:
+        raise ValueError(
+            f"Column '{target}' has a single value: there is nothing to predict."
+        )
+
+    if is_bool_dtype(series) or not is_numeric_dtype(series):
+        if n_unique > MAX_TEXT_CLASSES:
+            raise ValueError(
+                f"Column '{target}' has {n_unique} distinct values: it looks "
+                "like an identifier, not a target to predict."
+            )
+        return "classification"
+
+    is_integer_valued = bool((series % 1 == 0).all())
+    if is_integer_valued and n_unique <= max_classes:
+        return "classification"
+    return "regression"
