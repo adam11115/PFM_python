@@ -5,7 +5,12 @@ functions and display the result.
 """
 
 from __future__ import annotations
+
+import io
+import urllib.error
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlparse
 import pandas as pd
 
 SUPPORTED_EXTENSIONS = (".csv", ".xlsx", ".json")
@@ -114,3 +119,125 @@ def load_sample(name: str) -> tuple[pd.DataFrame, str]:
         return df, "survived"
 
     raise ValueError(f"Unknown sample dataset '{name}'. Choose from: {list_samples()}")
+
+# ---------------------------------------------------------------------------
+# US3 - Import from a platform (URL / OpenML)
+# ---------------------------------------------------------------------------
+MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
+DOWNLOAD_TIMEOUT = 30  # seconds
+
+
+def load_from_url(
+    url: str, file_type: str | None = None, timeout: float = DOWNLOAD_TIMEOUT
+) -> pd.DataFrame:
+    """Download a dataset from a web link (CSV, Excel or JSON).
+
+    Args:
+        url: a link starting with ``http://`` or ``https://``. The file type
+            is read from the end of the link (``.csv``, ``.xlsx``, ``.json``);
+            anything after a ``?`` is ignored.
+        file_type: the file type (``"csv"``, ``"xlsx"`` or ``"json"``), only
+            needed when the link has no recognizable extension.
+        timeout: the maximum waiting time, in seconds.
+
+    Returns:
+        The dataset as a pandas DataFrame.
+
+    Raises:
+        ValueError: if the link is not http(s), the file type is unknown or
+            unsupported, the download fails (unreachable server, error
+            answered by the server, timeout), the file is larger than
+            ``MAX_DOWNLOAD_BYTES`` or it contains no data.
+    """
+    url = url.strip()
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("The URL must start with http:// or https://.")
+
+    if file_type is not None:
+        extension = "." + file_type.lower().lstrip(".")
+    else:
+        extension = Path(parsed.path).suffix.lower()
+    if extension not in SUPPORTED_EXTENSIONS:
+        raise ValueError(
+            "Cannot tell the file type from the URL. Use a link ending with "
+            f"{', '.join(SUPPORTED_EXTENSIONS)}, or give file_type "
+            "('csv', 'xlsx' or 'json')."
+        )
+
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "Mozilla/5.0 (ML-Analysis-App)"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            content = response.read(MAX_DOWNLOAD_BYTES + 1)
+    except urllib.error.HTTPError as error:
+        raise ValueError(
+            f"Could not download the file: the server answered {error.code}."
+        ) from error
+    except OSError as error:  # unreachable server, timeout...
+        reason = getattr(error, "reason", error)
+        raise ValueError(f"Could not download the file: {reason}.") from error
+
+    if len(content) > MAX_DOWNLOAD_BYTES:
+        raise ValueError(
+            f"The file is larger than {MAX_DOWNLOAD_BYTES // (1024 * 1024)} MB."
+        )
+
+    # Reuse load_file: it only needs an object with a ``name`` ending with the
+    # right extension.
+    buffer = io.BytesIO(content)
+    buffer.name = f"download{extension}"
+    return load_file(buffer)
+
+
+def load_openml(
+    dataset: str | int, version: int | str = "active"
+) -> tuple[pd.DataFrame, str | None]:
+    """Load a dataset from the OpenML platform.
+
+    Args:
+        dataset: the dataset name (``"titanic"``) or its numeric id
+            (``40945``, or ``"40945"``).
+        version: the version to use with a name. ``"active"`` (default) takes
+            the first active version. Ignored when an id is given.
+
+    Returns:
+        A tuple ``(dataframe, target_column)``. ``target_column`` is the
+        target indicated by OpenML, or None if there is none.
+
+    Raises:
+        ValueError: if no name or id is given, the dataset is not found or
+            the download fails.
+
+    Note:
+        An internet connection is needed the first time; the dataset is then
+        cached on the computer. Category columns are converted to text.
+    """
+    from sklearn import datasets
+
+    if isinstance(dataset, str):
+        dataset = dataset.strip()
+    if dataset is None or dataset == "":
+        raise ValueError("Give an OpenML dataset name or id.")
+
+    if isinstance(dataset, int) or (isinstance(dataset, str) and dataset.isdigit()):
+        kwargs = {"data_id": int(dataset)}
+    else:
+        kwargs = {"name": dataset, "version": version}
+
+    try:
+        # "liac-arff" avoids a pandas/scikit-learn parsing bug seen on Titanic.
+        bunch = datasets.fetch_openml(as_frame=True, parser="liac-arff", **kwargs)
+    except (OSError, ValueError) as error:
+        raise ValueError(
+            f"Could not load the OpenML dataset '{dataset}': {error}"
+        ) from error
+
+    df = bunch.frame
+    categorical = df.select_dtypes("category").columns
+    df = df.astype({column: "object" for column in categorical})
+
+    target_names = getattr(bunch, "target_names", None) or []
+    target = target_names[0] if target_names else None
+    return df, target
