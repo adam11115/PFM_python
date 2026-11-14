@@ -17,6 +17,10 @@ METRICS     dict of evaluation results
 EXPLORED    True once the user opened the Explore page
 EXPORTED    True once the user exported something
 HISTORY     list of {"label": str, "df": DataFrame} snapshots (US13)
+X_TRAIN     features d'entraînement
+X_TEST      features de test
+Y_TRAIN     cible d'entraînement
+Y_TEST      cible de test
 """
 from __future__ import annotations
 
@@ -35,6 +39,10 @@ METRICS = "metrics"
 EXPLORED = "explored"
 EXPORTED = "exported"
 HISTORY = "history"
+X_TRAIN = "X_train"
+X_TEST = "X_test"
+Y_TRAIN = "y_train"
+Y_TEST = "y_test"
 
 MAX_HISTORY = 20
 
@@ -51,6 +59,10 @@ _DEFAULTS = {
     EXPLORED: lambda: False,
     EXPORTED: lambda: False,
     HISTORY: lambda: [],
+    X_TRAIN: lambda: None,
+    X_TEST: lambda: None,
+    Y_TRAIN: lambda: None,
+    Y_TEST: lambda: None,
 }
 
 
@@ -62,7 +74,12 @@ def init_state() -> None:
 
 
 def _reset_downstream() -> None:
-    """Anything computed from the dataset becomes invalid when it changes."""
+    """Anything computed from the dataset or split becomes invalid when it changes."""
+    st.session_state[X_TRAIN] = None
+    st.session_state[X_TEST] = None
+    st.session_state[Y_TRAIN] = None
+    st.session_state[Y_TEST] = None
+
     st.session_state[MODEL] = None
     st.session_state[MODEL_NAME] = ""
     st.session_state[METRICS] = None
@@ -89,6 +106,25 @@ def get_df() -> pd.DataFrame | None:
 
 def get_source() -> str:
     return st.session_state.get(SOURCE, "")
+
+def set_split_data(
+    X_train: pd.DataFrame,
+    X_test: pd.DataFrame,
+    y_train: pd.Series,
+    y_test: pd.Series,
+) -> None:
+    """Store the training and testing datasets after splitting."""
+    _reset_downstream()
+
+    st.session_state[X_TRAIN] = X_train.copy()
+    st.session_state[X_TEST] = X_test.copy()
+    st.session_state[Y_TRAIN] = y_train.copy()
+    st.session_state[Y_TEST] = y_test.copy()
+
+
+def clear_split_data() -> None:
+    """Clear splits and any model results that depend on them."""
+    _reset_downstream()
 
 
 # ---------------------------------------------------- step history (US13)
@@ -138,7 +174,7 @@ def progress() -> list[bool]:
     return [
         s.get(DF) is not None,
         bool(s.get(EXPLORED)),
-        bool(s.get(HISTORY)),
+        bool(s.get(HISTORY)) or s.get(X_TRAIN) is not None,
         s.get(MODEL) is not None,
         s.get(METRICS) is not None,
         bool(s.get(EXPORTED)),

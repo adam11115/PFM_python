@@ -17,6 +17,7 @@ from sklearn.preprocessing import (
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
+from sklearn.model_selection import train_test_split
 
 def split_columns(
     df: pd.DataFrame, target: str | None = None
@@ -890,3 +891,61 @@ def handle_outliers(
             raise ValueError(f"Unknown column '{column}'.")
         result[column] = result[column].clip(lower=low, upper=high)
     return result
+
+
+
+
+#US12 target/feature selection and split
+
+def split_dataset(
+    df: pd.DataFrame,
+    target: str,
+    features: list[str],
+    test_size: float = 0.2,
+    random_state: int = 42,
+    stratify: bool = False,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
+    """
+    Separate a dataset into training and testing sets.
+
+    Returns:
+        X_train, X_test, y_train, y_test
+    """
+    if df.empty:
+        raise ValueError("The dataset is empty.")
+
+    if target not in df.columns:
+        raise ValueError(f"Unknown target column: {target}")
+
+    if not features:
+        raise ValueError("Select at least one feature.")
+
+    if target in features:
+        raise ValueError("The target cannot also be a feature.")
+
+    if len(features) != len(set(features)):
+        raise ValueError("Duplicate features are not allowed.")
+
+    unknown_features = [col for col in features if col not in df.columns]
+    if unknown_features:
+        raise ValueError(f"Unknown features: {unknown_features}")
+
+    if not 0 < test_size < 1:
+        raise ValueError("test_size must be between 0 and 1.")
+
+    X = df[features].copy()
+    y = df[target].copy()
+
+    if y.isna().any():
+        raise ValueError("The target contains missing values. Handle them first.")
+
+    stratify_values = y if stratify else None
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X,
+        y,
+        test_size=test_size,
+        random_state=random_state,
+        stratify=stratify_values,
+    )
+    return X_train, X_test, y_train, y_test
