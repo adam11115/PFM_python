@@ -8,6 +8,7 @@ Each function returns a Matplotlib Figure.
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
+import numpy as np
 
 from pandas.api.types import is_numeric_dtype
 
@@ -212,3 +213,136 @@ def plot_pairplot(df, columns=None):
     pair_grid.fig.suptitle("Pairplot", y=1.02)
 
     return pair_grid.fig
+
+
+# US30 - Regression plots
+
+def _validate_regression_data(y_true, y_pred):
+    """Validate actual and predicted values for regression plots."""
+
+    try:
+        actual = np.asarray(y_true, dtype=float)
+        predicted = np.asarray(y_pred, dtype=float)
+    except (TypeError, ValueError):
+        raise TypeError("y_true and y_pred must contain numerical values.")
+
+    if actual.ndim != 1 or predicted.ndim != 1:
+        raise ValueError("y_true and y_pred must be one-dimensional.")
+
+    if len(actual) != len(predicted):
+        raise ValueError("y_true and y_pred must have the same length.")
+
+    if len(actual) < 2:
+        raise ValueError("At least two samples are required.")
+
+    if not np.isfinite(actual).all() or not np.isfinite(predicted).all():
+        raise ValueError("y_true and y_pred must contain only finite values.")
+
+    return actual, predicted
+
+
+def plot_regression_fit(X, y_true, y_pred, feature_name="Feature"):
+    """
+    Plot actual observations and predicted values against one feature.
+
+    X must contain exactly one numerical feature.
+    """
+
+    actual, predicted = _validate_regression_data(y_true, y_pred)
+
+    try:
+        features = np.asarray(X, dtype=float)
+    except (TypeError, ValueError):
+        raise TypeError("X must contain numerical values.")
+
+    if features.ndim == 2:
+        if features.shape[1] != 1:
+            raise ValueError("X must contain exactly one feature.")
+        features = features.ravel()
+    elif features.ndim != 1:
+        raise ValueError("X must be one-dimensional or have one column.")
+
+    if len(features) != len(actual):
+        raise ValueError("X, y_true and y_pred must have the same length.")
+
+    if not np.isfinite(features).all():
+        raise ValueError("X must contain only finite values.")
+
+    # Sort by X so the predicted line is displayed in the correct order.
+    sorted_indices = np.argsort(features)
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+
+    ax.scatter(
+        features,
+        actual,
+        label="Actual values",
+        alpha=0.7,
+    )
+
+    ax.plot(
+        features[sorted_indices],
+        predicted[sorted_indices],
+        label="Predicted values",
+        linewidth=2,
+    )
+
+    ax.set_title("Regression Fit")
+    ax.set_xlabel(feature_name)
+    ax.set_ylabel("Target")
+    ax.legend()
+
+    fig.tight_layout()
+
+    return fig
+
+
+def plot_residuals(y_true, y_pred):
+    """Plot residuals against predicted values."""
+
+    actual, predicted = _validate_regression_data(y_true, y_pred)
+    residuals = actual - predicted
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+
+    ax.scatter(predicted, residuals, alpha=0.7)
+    ax.axhline(y=0, linestyle="--", linewidth=2)
+
+    ax.set_title("Residual Plot")
+    ax.set_xlabel("Predicted values")
+    ax.set_ylabel("Residuals")
+
+    fig.tight_layout()
+
+    return fig
+
+
+def plot_predicted_vs_actual(y_true, y_pred):
+    """Compare predicted values with actual values."""
+
+    actual, predicted = _validate_regression_data(y_true, y_pred)
+
+    min_value = min(actual.min(), predicted.min())
+    max_value = max(actual.max(), predicted.max())
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+
+    ax.scatter(actual, predicted, alpha=0.7)
+
+    # Ideal predictions lie on the y = x diagonal.
+    ax.plot(
+        [min_value, max_value],
+        [min_value, max_value],
+        linestyle="--",
+        linewidth=2,
+        label="Ideal predictions",
+    )
+
+    ax.set_title("Predicted vs Actual")
+    ax.set_xlabel("Actual values")
+    ax.set_ylabel("Predicted values")
+    ax.legend()
+
+    fig.tight_layout()
+
+    return fig

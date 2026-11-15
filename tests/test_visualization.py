@@ -18,6 +18,9 @@ from core.visualization import (
     plot_scatter,
     plot_correlation_heatmap,
     plot_pairplot,
+    plot_regression_fit,
+    plot_residuals,
+    plot_predicted_vs_actual,
 )
 
 @pytest.fixture
@@ -156,3 +159,103 @@ def test_pairplot_rejects_categorical_column(sample_data):
 def test_pairplot_requires_two_columns(sample_data):
     with pytest.raises(ValueError, match="two columns"):
         plot_pairplot(sample_data, ["Age"])
+
+
+
+# US30 - Regression plots
+
+@pytest.fixture
+def regression_data():
+    X = [1, 2, 3, 4, 5]
+    y_true = [2, 4, 6, 8, 10]
+    y_pred = [2.2, 3.8, 6.1, 7.9, 9.8]
+
+    return X, y_true, y_pred
+
+
+def test_plot_regression_fit(regression_data):
+    X, y_true, y_pred = regression_data
+
+    fig = plot_regression_fit(
+        X,
+        y_true,
+        y_pred,
+        feature_name="Study hours",
+    )
+
+    assert isinstance(fig, Figure)
+    assert len(fig.axes) == 1
+    assert len(fig.axes[0].collections) == 1
+    assert len(fig.axes[0].lines) == 1
+
+    plt.close(fig)
+
+
+def test_plot_regression_fit_accepts_dataframe(regression_data):
+    X, y_true, y_pred = regression_data
+
+    fig = plot_regression_fit(
+        pd.DataFrame({"Study hours": X}),
+        y_true,
+        y_pred,
+    )
+
+    assert isinstance(fig, Figure)
+
+    plt.close(fig)
+
+
+def test_plot_regression_fit_rejects_multiple_features(regression_data):
+    _, y_true, y_pred = regression_data
+    X = [[1, 10], [2, 20], [3, 30], [4, 40], [5, 50]]
+
+    with pytest.raises(ValueError, match="exactly one feature"):
+        plot_regression_fit(X, y_true, y_pred)
+
+
+def test_plot_residuals(regression_data):
+    _, y_true, y_pred = regression_data
+
+    fig = plot_residuals(y_true, y_pred)
+
+    assert isinstance(fig, Figure)
+    assert len(fig.axes) == 1
+    assert len(fig.axes[0].collections) == 1
+    assert len(fig.axes[0].lines) == 1
+
+    plt.close(fig)
+
+
+def test_plot_predicted_vs_actual(regression_data):
+    _, y_true, y_pred = regression_data
+
+    fig = plot_predicted_vs_actual(y_true, y_pred)
+
+    assert isinstance(fig, Figure)
+    assert len(fig.axes) == 1
+    assert len(fig.axes[0].collections) == 1
+    assert len(fig.axes[0].lines) == 1
+
+    plt.close(fig)
+
+
+def test_regression_plots_reject_different_lengths():
+    with pytest.raises(ValueError, match="same length"):
+        plot_residuals([1, 2, 3], [1, 2])
+
+
+def test_regression_plots_reject_non_numerical_values():
+    with pytest.raises(TypeError, match="numerical"):
+        plot_predicted_vs_actual([1, 2, "abc"], [1, 2, 3])
+
+
+def test_regression_plots_reject_insufficient_samples():
+    with pytest.raises(ValueError, match="At least two samples"):
+        plot_residuals([1], [1])
+
+
+def test_regression_fit_rejects_different_X_length(regression_data):
+    _, y_true, y_pred = regression_data
+
+    with pytest.raises(ValueError, match="same length"):
+        plot_regression_fit([1, 2, 3], y_true, y_pred)
