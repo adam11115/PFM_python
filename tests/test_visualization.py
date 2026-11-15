@@ -11,7 +11,14 @@ from core.visualization import (
     plot_boxplot,
     plot_barplot,
 )
-
+from core.visualization import (
+    plot_histogram,
+    plot_boxplot,
+    plot_barplot,
+    plot_scatter,
+    plot_correlation_heatmap,
+    plot_pairplot,
+)
 
 @pytest.fixture
 def sample_data():
@@ -93,3 +100,59 @@ def test_plot_rejects_column_with_only_missing_values():
 def test_histogram_rejects_invalid_bins(sample_data):
     with pytest.raises(ValueError, match="positive integer"):
         plot_histogram(sample_data, "Age", bins=0)
+
+
+# US7 - Scatter Plot
+def test_plot_scatter(sample_data):
+    fig = plot_scatter(sample_data, "Age", "Salary")
+
+    assert isinstance(fig, Figure)
+    assert len(fig.axes) == 1
+    assert len(fig.axes[0].collections) == 1
+
+    plt.close(fig)
+
+
+def test_scatter_rejects_categorical_column(sample_data):
+    with pytest.raises(TypeError, match="numerical"):
+        plot_scatter(sample_data, "Age", "City")
+
+
+# US7 - Correlation Heatmap
+def test_plot_correlation_heatmap(sample_data):
+    fig = plot_correlation_heatmap(sample_data)
+
+    assert isinstance(fig, Figure)
+    assert len(fig.axes) == 2
+
+    plt.close(fig)
+
+
+def test_heatmap_requires_two_numerical_columns():
+    df = pd.DataFrame({
+        "Age": [20, 25, 30],
+        "City": ["Tangier", "Rabat", "Casa"],
+    })
+
+    with pytest.raises(ValueError, match="two numerical columns"):
+        plot_correlation_heatmap(df)
+
+
+# US7 - Pairplot
+def test_plot_pairplot(sample_data):
+    fig = plot_pairplot(sample_data, ["Age", "Salary"])
+
+    assert isinstance(fig, Figure)
+    assert len(fig.axes) == 6
+
+    plt.close(fig)
+
+
+def test_pairplot_rejects_categorical_column(sample_data):
+    with pytest.raises(TypeError, match="numerical"):
+        plot_pairplot(sample_data, ["Age", "City"])
+
+
+def test_pairplot_requires_two_columns(sample_data):
+    with pytest.raises(ValueError, match="two columns"):
+        plot_pairplot(sample_data, ["Age"])
