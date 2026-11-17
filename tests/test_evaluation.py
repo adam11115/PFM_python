@@ -1,12 +1,12 @@
 
 import pytest
-
+import pandas as pd
 from core.evaluation import (
     evaluate_regression,
     evaluate_classification,
     evaluate_cross_validation,
 )
-
+from core.evaluation import compare_models
 from sklearn.datasets import load_iris, make_regression
 from sklearn.linear_model import LogisticRegression, LinearRegression
 
@@ -108,3 +108,133 @@ def test_cross_validation_different_lengths():
             [0, 1],
             cv=2,
         )
+
+
+
+# US28 — Tests de comparaison des modèles
+
+
+from core.evaluation import compare_models
+
+
+def test_compare_models_classification():
+    results = {
+        "Decision Tree": {
+            "Accuracy": 0.90,
+            "Precision": 0.89,
+            "Recall": 0.90,
+            "F1-score": 0.89,
+            "Confusion Matrix": [[45, 5], [5, 45]]
+        },
+        "Random Forest": {
+            "Accuracy": 0.95,
+            "Precision": 0.94,
+            "Recall": 0.95,
+            "F1-score": 0.94,
+            "Confusion Matrix": [[48, 2], [3, 47]]
+        }
+    }
+
+    result = compare_models(results)
+
+    assert isinstance(result, pd.DataFrame)
+    assert result.iloc[0]["Model"] == "Random Forest"
+    assert result.iloc[1]["Model"] == "Decision Tree"
+    assert "Confusion Matrix" not in result.columns
+
+
+def test_compare_models_regression():
+    results = {
+        "Linear Regression": {
+            "MAE": 12.5,
+            "MSE": 175.0,
+            "RMSE": 13.23,
+            "R2": 0.80
+        },
+        "Decision Tree": {
+            "MAE": 8.0,
+            "MSE": 100.0,
+            "RMSE": 10.0,
+            "R2": 0.92
+        }
+    }
+
+    result = compare_models(results)
+
+    assert result.iloc[0]["Model"] == "Decision Tree"
+
+
+def test_compare_models_regression_sort_by_mae():
+    results = {
+        "Model A": {"MAE": 5.0, "MSE": 30.0, "RMSE": 5.47, "R2": 0.85},
+        "Model B": {"MAE": 2.0, "MSE": 10.0, "RMSE": 3.16, "R2": 0.90}
+    }
+
+    result = compare_models(results, sort_by="MAE")
+
+    assert result.iloc[0]["Model"] == "Model B"
+
+
+def test_compare_models_clustering():
+    results = {
+        "KMeans A": {"Inertia": 150.0, "Silhouette Score": 0.45},
+        "KMeans B": {"Inertia": 100.0, "Silhouette Score": 0.62}
+    }
+
+    result = compare_models(results)
+
+    assert result.iloc[0]["Model"] == "KMeans B"
+
+
+def test_compare_models_clustering_sort_by_inertia():
+    results = {
+        "KMeans A": {"Inertia": 100.0, "Silhouette Score": 0.50},
+        "KMeans B": {"Inertia": 150.0, "Silhouette Score": 0.60}
+    }
+
+    result = compare_models(results, sort_by="Inertia")
+
+    assert result.iloc[0]["Model"] == "KMeans A"
+
+
+def test_compare_models_empty_results():
+    with pytest.raises(ValueError):
+        compare_models({})
+
+
+def test_compare_models_mixed_tasks():
+    results = {
+        "Model A": {"Accuracy": 0.90, "F1-score": 0.88},
+        "Model B": {"MAE": 5.0, "R2": 0.85}
+    }
+
+    with pytest.raises(ValueError):
+        compare_models(results)
+
+
+def test_compare_models_missing_metrics():
+    results = {
+        "Model A": {"Accuracy": 0.90, "F1-score": 0.88},
+        "Model B": {"Accuracy": 0.95}
+    }
+
+    with pytest.raises(ValueError):
+        compare_models(results)
+
+
+def test_compare_models_invalid_metric_value():
+    results = {
+        "Model A": {"Accuracy": float("nan"), "F1-score": 0.88}
+    }
+
+    with pytest.raises(ValueError):
+        compare_models(results)
+
+
+def test_compare_models_invalid_sort_metric():
+    results = {
+        "Model A": {"Accuracy": 0.90, "F1-score": 0.88}
+    }
+
+    with pytest.raises(ValueError):
+        compare_models(results, sort_by="MAE")
