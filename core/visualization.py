@@ -11,6 +11,7 @@ import seaborn as sns
 import numpy as np
 
 from pandas.api.types import is_numeric_dtype
+from sklearn.decomposition import PCA
 
 
 def _get_column_data(df, column):
@@ -342,6 +343,90 @@ def plot_predicted_vs_actual(y_true, y_pred):
     ax.set_xlabel("Actual values")
     ax.set_ylabel("Predicted values")
     ax.legend()
+
+    fig.tight_layout()
+
+    return fig
+
+
+
+# US32 - Cluster plot (PCA to 2D)
+
+
+
+def plot_clusters_pca(X, labels):
+    """
+    Visualize existing clusters in two dimensions using PCA.
+
+    Parameters
+    ----------
+    X : array-like or pandas DataFrame
+        Numerical dataset containing the features.
+    labels : array-like
+        Cluster label assigned to each observation.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        Scatter plot showing the clusters in two PCA dimensions.
+    """
+
+    # Validate and convert the feature data.
+    try:
+        features = np.asarray(X, dtype=float)
+    except (TypeError, ValueError):
+        raise TypeError("X must contain numerical values.")
+
+    if features.ndim != 2:
+        raise ValueError("X must be a two-dimensional dataset.")
+
+    if features.shape[1] < 2:
+        raise ValueError("X must contain at least two features.")
+
+    if features.shape[0] < 2:
+        raise ValueError("At least two samples are required.")
+
+    if not np.isfinite(features).all():
+        raise ValueError("X must contain only finite values.")
+
+    # Validate cluster labels.
+    cluster_labels = np.asarray(labels)
+
+    if cluster_labels.ndim != 1:
+        raise ValueError("labels must be one-dimensional.")
+
+    if len(cluster_labels) != len(features):
+        raise ValueError("X and labels must have the same length.")
+
+    if pd.isna(cluster_labels).any():
+        raise ValueError("labels must not contain missing values.")
+
+    # Reduce the dataset to two principal components.
+    pca = PCA(n_components=2)
+    reduced_data = pca.fit_transform(features)
+
+    # Create the cluster visualization.
+    fig, ax = plt.subplots(figsize=(8, 6))
+
+    unique_labels = pd.unique(cluster_labels)
+
+    for cluster in unique_labels:
+        mask = cluster_labels == cluster
+
+        ax.scatter(
+            reduced_data[mask, 0],
+            reduced_data[mask, 1],
+            label=f"Cluster {cluster}",
+            alpha=0.7,
+        )
+
+    variance = pca.explained_variance_ratio_ * 100
+
+    ax.set_title("Cluster Visualization using PCA")
+    ax.set_xlabel(f"PC1 ({variance[0]:.2f}% variance)")
+    ax.set_ylabel(f"PC2 ({variance[1]:.2f}% variance)")
+    ax.legend()
+    ax.grid(alpha=0.3)
 
     fig.tight_layout()
 
