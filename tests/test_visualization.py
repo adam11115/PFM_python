@@ -10,17 +10,13 @@ from core.visualization import (
     plot_histogram,
     plot_boxplot,
     plot_barplot,
-)
-from core.visualization import (
-    plot_histogram,
-    plot_boxplot,
-    plot_barplot,
     plot_scatter,
     plot_correlation_heatmap,
     plot_pairplot,
     plot_regression_fit,
     plot_residuals,
     plot_predicted_vs_actual,
+    plot_clusters_pca,
 )
 
 @pytest.fixture
@@ -259,3 +255,109 @@ def test_regression_fit_rejects_different_X_length(regression_data):
 
     with pytest.raises(ValueError, match="same length"):
         plot_regression_fit([1, 2, 3], y_true, y_pred)
+
+
+# US32 - Cluster plot (PCA to 2D)
+
+@pytest.fixture
+def cluster_data():
+    X = [
+        [1, 2, 3],
+        [2, 3, 4],
+        [3, 4, 5],
+        [8, 9, 10],
+        [9, 10, 11],
+        [10, 11, 12],
+    ]
+
+    labels = [0, 0, 0, 1, 1, 1]
+
+    return X, labels
+
+
+def test_plot_clusters_pca(cluster_data):
+    X, labels = cluster_data
+
+    fig = plot_clusters_pca(X, labels)
+
+    assert isinstance(fig, Figure)
+    assert len(fig.axes) == 1
+
+    # Two clusters must produce two scatter groups.
+    assert len(fig.axes[0].collections) == 2
+
+    assert "PC1" in fig.axes[0].get_xlabel()
+    assert "PC2" in fig.axes[0].get_ylabel()
+
+    plt.close(fig)
+
+
+def test_plot_clusters_pca_accepts_dataframe(cluster_data):
+    X, labels = cluster_data
+
+    X = pd.DataFrame(X, columns=["Feature1", "Feature2", "Feature3"])
+
+    fig = plot_clusters_pca(X, labels)
+
+    assert isinstance(fig, Figure)
+
+    plt.close(fig)
+
+
+def test_plot_clusters_pca_rejects_non_numerical_data():
+    X = [
+        [1, 2],
+        [3, "abc"],
+        [4, 5],
+    ]
+
+    labels = [0, 0, 1]
+
+    with pytest.raises(TypeError, match="numerical"):
+        plot_clusters_pca(X, labels)
+
+
+def test_plot_clusters_pca_rejects_insufficient_features():
+    X = [[1], [2], [3]]
+    labels = [0, 0, 1]
+
+    with pytest.raises(ValueError, match="at least two features"):
+        plot_clusters_pca(X, labels)
+
+
+def test_plot_clusters_pca_rejects_different_lengths(cluster_data):
+    X, _ = cluster_data
+
+    labels = [0, 0, 1]
+
+    with pytest.raises(ValueError, match="same length"):
+        plot_clusters_pca(X, labels)
+
+
+def test_plot_clusters_pca_rejects_missing_values():
+    X = [
+        [1, 2],
+        [3, float("nan")],
+        [4, 5],
+    ]
+
+    labels = [0, 0, 1]
+
+    with pytest.raises(ValueError, match="finite"):
+        plot_clusters_pca(X, labels)
+
+
+def test_plot_clusters_pca_rejects_missing_labels():
+    X = [[1, 2], [3, 4], [5, 6]]
+    labels = [0, None, 1]
+
+    with pytest.raises(ValueError, match="missing values"):
+        plot_clusters_pca(X, labels)
+
+
+def test_plot_clusters_pca_rejects_infinite_values():
+    X = [[1, 2], [3, float("inf")], [5, 6]]
+    labels = [0, 0, 1]
+
+    with pytest.raises(ValueError, match="finite"):
+        plot_clusters_pca(X, labels)
