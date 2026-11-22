@@ -18,9 +18,13 @@ from __future__ import annotations
 
 import pandas as pd
 from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
 from sklearn.pipeline import Pipeline
 
 from core.models import RANDOM_STATE, default_preprocessor
+# Above this number of rows, the silhouette is computed on a random sample
+# (it compares every row with every other row, so it is slow on big data).
+MAX_SILHOUETTE_ROWS = 5000
 
 # Same format as HYPERPARAMS in core/models.py.
 KMEANS_HYPERPARAMS = {
@@ -155,6 +159,7 @@ def elbow_curve(
     k_values=range(1, 11),
     params: dict | None = None,
     preprocessor=None,
+    with_silhouette: bool = False,
 ) -> pd.DataFrame:
     """Compute the inertia for several numbers of clusters (elbow method).
 
@@ -167,9 +172,12 @@ def elbow_curve(
         params: other hyperparameters (``n_clusters`` is ignored).
         preprocessor: optional unfitted preprocessor (see
             :func:`build_kmeans_pipeline`).
+        with_silhouette: if True, also compute the silhouette of each K (US27).
+            It is NaN for K = 1, where it is not defined.
 
     Returns:
-        A DataFrame with the columns ``k`` and ``inertia``, one row per K.
+        A DataFrame with the columns ``k`` and ``inertia`` (and ``silhouette``
+        when asked), one row per K.
 
     Raises:
         ValueError: if ``X`` is empty, ``k_values`` is empty, or a K is not a
@@ -195,5 +203,62 @@ def elbow_curve(
     rows = []
     for k in ks:
         model = KMeans(n_clusters=k, **clean, random_state=RANDOM_STATE).fit(prepared)
-        rows.append({"k": k, "inertia": float(model.inertia_)})
+        row = {"k": k, "inertia": float(model.inertia_)}
+        if with_silhouette:
+            try:
+                row["silhouette"] = _silhouette(prepared, model.labels_)
+            except ValueError:  # K = 1, or as many clusters as rows
+                row["silhouette"] = float("nan")
+        rows.append(row)
     return pd.DataFrame(rows)
+
+def _silhouette(prepared, labels) -> float:
+    """Return the mean silhouette of a clustering, between -1 and 1.
+
+    For each row, ``a`` is its mean distance to the rows of its own cluster
+    and ``b`` its mean distance to the rows of the closest other cluster; its
+    silhouette is ``(b - a) / max(a, b)``. Close to 1: well placed. Near 0:
+    on the border between two clusters. Negative: probably in the wrong one.
+
+    Above ``MAX_SILHOUETTE_ROWS`` rows, a random sample is used.
+
+    Raises:
+        ValueError: if there are fewer than 2 clusters, or as many clusters
+            as rows.
+    """
+    n_rows = len(labels)
+    n_clusters = len(set(labels))
+    if n_clusters < 2 or n_clusters > n_rows - 1:
+        raise ValueError(
+            "The silhouette needs at least 2 clusters and fewer clusters than rows."
+        )
+    sample_size = MAX_SILHOUETTE_ROWS if n_rows > MAX_SILHOUETTE_ROWS else None
+    return float(
+        silhouette_score(
+            prepared, labels, sample_size=sample_size, random_state=RANDOM_STATE
+        )
+    )
+
+
+def evaluate_clustering(pipeline: Pipeline, X: pd.DataFrame) -> dict:
+    """Score a FITTED K-Means pipeline on the data it was fitted on (US27).
+
+    Returns:
+        ``{"Silhouette": ..., "Inertia": ...}``.
+
+        - Silhouette: between -1 and 1, higher is better (clusters are
+          compact and well separated).
+        - Inertia: sum of squared distances to the closest center, lower is
+          better. It only makes sense to compare it for the same K.
+
+    Raises:
+        ValueError: if the pipeline is not fitted, or the clustering has
+            fewer than 2 clusters (the silhouette is not defined).
+    """
+    model = pipeline.named_steps["model"]
+    prepared = pipeline[:-1].transform(X)
+    labels = model.predict(prepared)
+    return {
+        "Silhouette": _silhouette(prepared, labels),
+        "Inertia": float(-model.score(prepared)),
+    }
