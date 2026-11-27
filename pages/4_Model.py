@@ -7,6 +7,7 @@ Reads the split made on the Preprocess page (state.X_TRAIN, ...).
 import pandas as pd
 import streamlit as st
 
+
 from core import state
 from core.evaluation import evaluate_cross_validation
 from core.models import (
@@ -17,6 +18,7 @@ from core.models import (
     train_and_evaluate,
 )
 from core.preprocessing import detect_task
+from core.model_plots import MODEL_PLOTS, available_model_plots
 
 state.init_state()
 st.title("Model")
@@ -132,6 +134,9 @@ if st.button("Train model", type="primary"):
             f"Cross-validation ({folds} folds): "
             f"mean = {cv_result['Mean']:.4f}, std = {cv_result['Std']:.4f}"
         )
+    for plot_name in available_model_plots(pipeline):
+        with st.expander(plot_name, expanded=True):
+            st.pyplot(MODEL_PLOTS[plot_name](pipeline))
 elif st.session_state[state.MODEL] is not None:
     st.info(
         f"A {st.session_state[state.MODEL_NAME]} model is already trained. "
