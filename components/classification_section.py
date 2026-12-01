@@ -38,7 +38,57 @@ def _two_feature_pipeline(model, model_name, X_two):
         return Pipeline([("scale", StandardScaler()), ("model", clone(final_step))])
 
 
+def _inject_soft_glass_style():
+    st.markdown(
+        """
+        <style>
+        .stApp {
+            background: linear-gradient(135deg, #FFFBFD 0%, #F7F1FF 55%, #FFF2F8 100%);
+        }
+
+        [data-testid="stSidebar"] {
+            background: rgba(255, 255, 255, 0.82);
+            backdrop-filter: blur(12px);
+            border-right: 1px solid rgba(255, 141, 185, 0.25);
+        }
+
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 6px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 141, 185, 0.25);
+        }
+
+        .stTabs [data-baseweb="tab"] {
+            border-radius: 10px;
+            padding: 8px 16px;
+            font-weight: 600;
+            color: #2B1A4A;
+        }
+
+        .stTabs [aria-selected="true"] {
+            background: linear-gradient(135deg, #FF8DB9 0%, #FF6BA4 100%) !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 6px 18px rgba(255, 141, 185, 0.4);
+        }
+
+        [data-testid="stPyplotFigure"] > div {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(10px);
+            padding: 12px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 141, 185, 0.28);
+            box-shadow: 0 10px 28px rgba(43, 26, 74, 0.06);
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render_classification_section():
+    _inject_soft_glass_style()
     state = st.session_state
     model = state.get(MODEL)
     X_test = state.get(X_TEST)
