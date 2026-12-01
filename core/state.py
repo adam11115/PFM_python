@@ -21,6 +21,7 @@ X_TRAIN     features d'entraînement
 X_TEST      features de test
 Y_TRAIN     cible d'entraînement
 Y_TEST      cible de test
+EXPORT_FILES  files prepared on the Export page: {name: {data, mime, description, model_id}}
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ X_TRAIN = "X_train"
 X_TEST = "X_test"
 Y_TRAIN = "y_train"
 Y_TEST = "y_test"
+EXPORT_FILES = "export_files"
 
 MAX_HISTORY = 20
 
@@ -63,6 +65,7 @@ _DEFAULTS = {
     X_TEST: lambda: None,
     Y_TRAIN: lambda: None,
     Y_TEST: lambda: None,
+    EXPORT_FILES: lambda: {},
 }
 
 
@@ -84,6 +87,7 @@ def _reset_downstream() -> None:
     st.session_state[MODEL_NAME] = ""
     st.session_state[METRICS] = None
     st.session_state[EXPORTED] = False
+    st.session_state[EXPORT_FILES] = {}
 
 
 # ---------------------------------------------------------------- dataset
@@ -164,6 +168,21 @@ def reset_to_raw() -> None:
         st.session_state[DF] = raw.copy()
         st.session_state[HISTORY] = []
         _reset_downstream()
+
+
+# ------------------------------------------------------------ export files
+def set_export_files(files: dict) -> None:
+    """Keep the files prepared on the Export page between reruns."""
+    st.session_state[EXPORT_FILES] = dict(files)
+
+
+def get_export_files() -> dict:
+    return st.session_state.get(EXPORT_FILES) or {}
+
+
+def mark_exported() -> None:
+    """Callback of the download buttons: lights up the Export step."""
+    st.session_state[EXPORTED] = True
 
 
 # ------------------------------------------------------------ progress
