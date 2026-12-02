@@ -165,3 +165,42 @@ def test_warnings_when_library_versions_differ():
 
 def test_missing_version_information_gives_no_warning():
     assert compatibility_warnings({}) == []
+
+def test_a_bare_pipeline_file_is_accepted(fitted, iris, tmp_path):
+    X, _ = iris
+    path = tmp_path / "exported.joblib"
+    joblib.dump(fitted, path)  # what the Export page writes: no metadata
+    loaded = load_model(path)
+
+    assert (loaded["model"].predict(X) == fitted.predict(X)).all()
+    assert loaded["metadata"] == {"features": list(X.columns)}
+
+
+def test_a_bare_pipeline_can_come_from_bytes(fitted, iris):
+    X, _ = iris
+    buffer = io.BytesIO()
+    joblib.dump(fitted, buffer)
+    loaded = load_model(io.BytesIO(buffer.getvalue()))
+
+    assert (loaded["model"].predict(X) == fitted.predict(X)).all()
+    assert compatibility_warnings(loaded["metadata"]) == []
+
+
+def test_an_unfitted_bare_model_is_refused(iris, tmp_path):
+    X, _ = iris
+    path = tmp_path / "unfitted.joblib"
+    joblib.dump(
+        Pipeline([("prep", default_preprocessor(X, True)), ("m", LogisticRegression())]),
+        path,
+    )
+
+    with pytest.raises(ValueError, match="not fitted"):
+        load_model(path)
+
+
+def test_a_bare_object_that_is_not_a_model_is_refused(tmp_path):
+    path = tmp_path / "text.joblib"
+    joblib.dump("hello", path)
+
+    with pytest.raises(ValueError, match="not saved by this application"):
+        load_model(path)
