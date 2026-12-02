@@ -101,8 +101,31 @@ def model_to_bytes(model, metadata: dict | None = None) -> bytes:
     return buffer.getvalue()
 
 
+def _metadata_of_bare_model(model) -> dict:
+    """Build the little metadata we can know about a model saved without any.
+
+    Only the expected columns can be known (when the model was fitted on a
+    table with column names): there is no task, algorithm or library version.
+
+    Raises:
+        ValueError: if the object is not a fitted scikit-learn model.
+    """
+    try:
+        check_is_fitted(model)
+    except NotFittedError:
+        raise ValueError("The model in this file is not fitted.") from None
+    except TypeError:
+        raise ValueError("This file was not saved by this application.") from None
+    features = getattr(model, "feature_names_in_", None)
+    return {"features": list(features) if features is not None else None}
+
+
 def load_model(source) -> dict:
     """Load a model saved with :func:`save_model`.
+
+    A bare fitted model, saved with ``joblib.dump`` and no metadata (as the
+    Export page does), is accepted too: its metadata then only holds the
+    expected columns.
 
     Only load files you created or trust (see the warning at the top).
 
@@ -134,15 +157,20 @@ def load_model(source) -> dict:
             f"The file could not be read as a model ({type(error).__name__}: {error})."
         ) from error
 
-    if not (
+    if (
         isinstance(bundle, dict)
         and {"format_version", "model", "metadata"} <= bundle.keys()
         and isinstance(bundle["format_version"], int)
     ):
-        raise ValueError("This file was not saved by this application.")
-    if bundle["format_version"] > FORMAT_VERSION:
-        raise ValueError("This model was saved by a newer version of the application.")
-    return {"model": bundle["model"], "metadata": bundle["metadata"]}
+        if bundle["format_version"] > FORMAT_VERSION:
+            raise ValueError(
+                "This model was saved by a newer version of the application."
+            )
+        return {"model": bundle["model"], "metadata": bundle["metadata"]}
+
+    if hasattr(bundle, "predict"):  # a bare model, for example from the Export page
+        return {"model": bundle, "metadata": _metadata_of_bare_model(bundle)}
+    raise ValueError("This file was not saved by this application.")
 
 
 def compatibility_warnings(metadata: dict) -> list[str]:
