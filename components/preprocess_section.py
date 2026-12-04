@@ -166,7 +166,7 @@ def render_encoding_section(df: pd.DataFrame) -> None:
             config["ordinal"] = ordinal_orders
         try:
             encoded = encode_columns(df, config)
-        except ValueError as error:
+        except (ValueError, TypeError) as error:
             st.error(str(error))
         else:
             state.apply_step("Encode categorical columns", encoded)

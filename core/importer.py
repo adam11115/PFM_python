@@ -127,5 +127,8 @@ def dataset_overview() -> None:
 
     st.markdown("**Columns**")
     st.dataframe(summary["columns"], hide_index=True)
+    if summary["numeric_stats"] is not None:
+        st.markdown("**Numeric summary**")
+        st.dataframe(summary["numeric_stats"].round(4))
     st.markdown("**First rows**")
     st.dataframe(df.head(10))
