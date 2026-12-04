@@ -1,12 +1,18 @@
 """Preprocess page: clean the data, choose the target, split train/test
-(US8, US9, US12).
+(US8, US9, US10, US11, US12).
 
-Only UI code lives here. All logic is in core/preprocessing.py.
+Only UI code lives here. Logic lives in core/preprocessing.py and section
+widgets live in components/preprocess_section.py.
 Every cleaning step goes through state.apply_step so it can be undone.
 """
 
 import streamlit as st
 
+from components.preprocess_section import (
+    render_encoding_section,
+    render_outliers_section,
+    render_scaling_section,
+)
 from core import state
 from core.preprocessing import (
     available_strategies,
@@ -69,8 +75,17 @@ else:
         else:
             st.rerun()
 
-# ---- 3. target and features (US12)
-st.subheader("3. Target and features")
+# ---- 3. outliers (US9)
+render_outliers_section(df)
+
+# ---- 4. categorical encoding (US10)
+render_encoding_section(df)
+
+# ---- 5. feature scaling (US11)
+render_scaling_section(df)
+
+# ---- 6. target and features (US12)
+st.subheader("6. Target and features")
 columns = df.columns.tolist()
 saved_target = st.session_state[state.TARGET]
 target = st.selectbox(
@@ -104,8 +119,8 @@ st.info(
     f"Detected task: **{task}**. You can still change it on the Model page."
 )
 
-# ---- 4. train/test split (US12)
-st.subheader("4. Train/test split")
+# ---- 7. train/test split (US12)
+st.subheader("7. Train/test split")
 test_size = st.slider("Test size", 0.1, 0.5, 0.2, 0.05)
 stratify = st.checkbox(
     "Stratify by target (keeps class proportions)",
