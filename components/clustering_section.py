@@ -166,7 +166,7 @@ def _render_elbow_section(X: pd.DataFrame, params: dict) -> None:
                     params=params,
                     with_silhouette=True,
                 )
-        except ValueError as error:
+        except (ValueError, TypeError) as error:
             st.error(str(error))
             return
 

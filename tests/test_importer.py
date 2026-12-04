@@ -81,6 +81,20 @@ def test_overview_shows_the_dataset_figures():
     assert metrics["Missing values"] == "0"
 
 
+def test_overview_shows_numeric_describe_stats():
+    at = _start()
+    _choose(at, "Sample dataset")
+    at.selectbox(key="import_sample").select("iris")
+    at.button(key="import_sample_btn").click().run()
+
+    assert not at.exception
+    # columns table + numeric describe() table + first rows preview
+    assert len(at.dataframe) == 3
+    describe_df = at.dataframe[1].value
+    assert "mean" in describe_df.index
+    assert "sepal length (cm)" in describe_df.columns
+
+
 def test_new_dataset_replaces_the_previous_one():
     at = _start()
     _choose(at, "Sample dataset")
