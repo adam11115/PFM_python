@@ -25,4 +25,3 @@ with tab_manual:
         st.rerun()
 
 st.divider()
-dataset_overview()
