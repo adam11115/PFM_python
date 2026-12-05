@@ -47,6 +47,7 @@ Y_TRAIN = "y_train"
 Y_TEST = "y_test"
 EXPORT_FILES = "export_files"
 CLUSTERING = "clustering"
+RUNS = "runs"
 
 MAX_HISTORY = 20
 
@@ -69,6 +70,7 @@ _DEFAULTS = {
     Y_TEST: lambda: None,
     EXPORT_FILES: lambda: {},
     CLUSTERING: lambda: None,
+    RUNS: lambda: {},
 }
 
 
@@ -95,6 +97,7 @@ def _reset_downstream(keep_clustering: bool = False) -> None:
     st.session_state[METRICS] = None
     st.session_state[EXPORTED] = False
     st.session_state[EXPORT_FILES] = {}
+    st.session_state[RUNS] = {}
     if not keep_clustering:
         st.session_state[CLUSTERING] = None
 

@@ -353,3 +353,19 @@ def train_and_evaluate(pipeline, X_train, y_train, X_test, y_test, task: str) ->
         "train": evaluate(y_train, pipeline.predict(X_train)),
         "test": evaluate(y_test, pipeline.predict(X_test)),
     }
+
+def run_label(algorithm: str, params: dict | None = None) -> str:
+    """Readable name of a training run, e.g. ``KNN (n_neighbors=5)``."""
+    if not params:
+        return algorithm
+    settings = ", ".join(f"{key}={value}" for key, value in params.items())
+    return f"{algorithm} ({settings})"
+
+
+def scalar_metrics(metrics: dict) -> dict[str, float]:
+    """Keep only the single-number metrics (drops the confusion matrix)."""
+    return {
+        name: float(value)
+        for name, value in metrics.items()
+        if isinstance(value, (int, float))
+    }
