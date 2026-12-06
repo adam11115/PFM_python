@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
@@ -90,7 +89,7 @@ def test_encoding_with_missing_values_shows_warning_and_disables_button():
     assert at.button(key="apply_encoding_btn").disabled
 
 
-def test_scaling_standard_and_minmax_update_dataframe():
+def test_scaling_section_is_not_exposed_before_split():
     df = pd.DataFrame(
         {
             "age": [10.0, 20.0, 30.0, 40.0],
@@ -98,27 +97,8 @@ def test_scaling_standard_and_minmax_update_dataframe():
         }
     )
     at = _start_page(df)
-    at.multiselect(key="scale_columns").set_value(["age"]).run()
-    at.selectbox(key="scale_method").set_value("minmax").run()
-    at.button(key="apply_scaling_btn").click().run()
 
     assert not at.exception
-    scaled = at.session_state["df"]["age"]
-    assert np.isclose(scaled.min(), 0.0)
-    assert np.isclose(scaled.max(), 1.0)
-    assert at.session_state["history"][-1]["label"] == "Scale columns (minmax)"
-
-
-def test_scaling_with_missing_values_shows_clear_error():
-    df = pd.DataFrame(
-        {
-            "age": [10.0, None, 30.0, 40.0],
-            "target": [0, 1, 0, 1],
-        }
-    )
-    at = _start_page(df)
-    at.multiselect(key="scale_columns").set_value(["age"]).run()
-    at.button(key="apply_scaling_btn").click().run()
-
-    assert not at.exception
-    assert any("missing values" in err.value for err in at.error)
+    assert all(m.key != "scale_columns" for m in at.multiselect)
+    assert all(b.key != "apply_scaling_btn" for b in at.button)
+    assert any("no data leakage" in c.value for c in at.caption)
