@@ -1,5 +1,5 @@
 """Preprocess page: clean the data, choose the target, split train/test
-(US8, US9, US10, US11, US12).
+(US8, US9, US10, US12).
 
 Only UI code lives here. Logic lives in core/preprocessing.py and section
 widgets live in components/preprocess_section.py.
@@ -11,7 +11,6 @@ import streamlit as st
 from components.preprocess_section import (
     render_encoding_section,
     render_outliers_section,
-    render_scaling_section,
 )
 from core import state
 from core.preprocessing import (
@@ -81,11 +80,8 @@ render_outliers_section(df)
 # ---- 4. categorical encoding (US10)
 render_encoding_section(df)
 
-# ---- 5. feature scaling (US11)
-render_scaling_section(df)
-
-# ---- 6. target and features (US12)
-st.subheader("6. Target and features")
+# ---- 5. target and features (US12)
+st.subheader("5. Target and features")
 columns = df.columns.tolist()
 saved_target = st.session_state[state.TARGET]
 target = st.selectbox(
@@ -119,8 +115,13 @@ st.info(
     f"Detected task: **{task}**. You can still change it on the Model page."
 )
 
-# ---- 7. train/test split (US12)
-st.subheader("7. Train/test split")
+st.caption(
+    "Feature scaling is handled automatically inside Model and Clustering "
+    "pipelines on the training data only (no data leakage)."
+)
+
+# ---- 6. train/test split (US12)
+st.subheader("6. Train/test split")
 test_size = st.slider("Test size", 0.1, 0.5, 0.2, 0.05)
 stratify = st.checkbox(
     "Stratify by target (keeps class proportions)",

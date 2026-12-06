@@ -1,5 +1,4 @@
-"""Streamlit UI sections for Preprocess page: outliers, encoding and scaling
-(US9, US10, US11).
+"""Streamlit UI sections for Preprocess page: outliers and encoding (US9, US10).
 
 All preprocessing logic lives in ``core/preprocessing.py``. Every applied
 change goes through ``core.state.apply_step`` so it can be undone.
@@ -16,12 +15,10 @@ from core.preprocessing import (
     DEFAULT_OUTLIER_THRESHOLDS,
     OUTLIER_ACTIONS,
     OUTLIER_METHODS,
-    SCALING_METHODS,
     compute_outlier_bounds,
     encode_columns,
     handle_outliers,
     outlier_report,
-    scale_columns,
     split_columns,
 )
 
@@ -170,47 +167,4 @@ def render_encoding_section(df: pd.DataFrame) -> None:
             st.error(str(error))
         else:
             state.apply_step("Encode categorical columns", encoded)
-            st.rerun()
-
-
-def render_scaling_section(df: pd.DataFrame) -> None:
-    """Render the numeric scaling controls (US11)."""
-    st.subheader("5. Feature scaling")
-    numeric = _numeric_columns(df)
-    if not numeric:
-        st.info("No numeric columns available for scaling.")
-        return
-
-    st.caption(
-        "Tip: the Model page also scales features automatically when needed. "
-        "Avoid scaling your target column."
-    )
-    left, right = st.columns([2, 1])
-    with left:
-        selected = st.multiselect(
-            "Numeric columns to scale",
-            numeric,
-            default=[],
-            key="scale_columns",
-        )
-    with right:
-        method = st.selectbox(
-            "Scaling method",
-            list(SCALING_METHODS),
-            key="scale_method",
-            help="'standard': mean 0, std 1. 'minmax': range [0, 1].",
-        )
-
-    if st.button(
-        "Apply scaling",
-        disabled=not selected,
-        key="apply_scaling_btn",
-    ):
-        config = {column: method for column in selected}
-        try:
-            scaled = scale_columns(df, config)
-        except ValueError as error:
-            st.error(str(error))
-        else:
-            state.apply_step(f"Scale columns ({method})", scaled)
             st.rerun()
