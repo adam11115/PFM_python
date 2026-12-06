@@ -38,6 +38,7 @@ TASK = "task"
 MODEL = "model"
 MODEL_NAME = "model_name"
 METRICS = "metrics"
+CV_RESULT = "cv_result"
 EXPLORED = "explored"
 EXPORTED = "exported"
 HISTORY = "history"
@@ -61,6 +62,7 @@ _DEFAULTS = {
     MODEL: lambda: None,
     MODEL_NAME: lambda: "",
     METRICS: lambda: None,
+    CV_RESULT: lambda: None,
     EXPLORED: lambda: False,
     EXPORTED: lambda: False,
     HISTORY: lambda: [],
@@ -95,6 +97,7 @@ def _reset_downstream(keep_clustering: bool = False) -> None:
     st.session_state[MODEL] = None
     st.session_state[MODEL_NAME] = ""
     st.session_state[METRICS] = None
+    st.session_state[CV_RESULT] = None
     st.session_state[EXPORTED] = False
     st.session_state[EXPORT_FILES] = {}
     st.session_state[RUNS] = {}

@@ -1,5 +1,4 @@
 
-
 import streamlit as st
 import io
 
@@ -21,7 +20,7 @@ from core.ui import page_header, require_data, setup_page
 # ---------------------------------------------------------
 
 def render_chart_with_download(fig, filename, key):
-    """Display a Matplotlib figure with a PNG download button."""
+    """Display a compact Matplotlib figure with a PNG download button."""
 
     buffer = io.BytesIO()
 
@@ -34,7 +33,15 @@ def render_chart_with_download(fig, filename, key):
 
     chart_bytes = buffer.getvalue()
 
-    st.pyplot(fig, clear_figure=True)
+    # Display the chart in a narrower central column.
+    col_left, col_chart, col_right = st.columns([1, 2, 1])
+
+    with col_chart:
+        st.pyplot(
+            fig,
+            use_container_width=True,
+            clear_figure=True,
+        )
 
     st.download_button(
         label="Download chart (PNG)",
@@ -60,10 +67,8 @@ page_header(
 
 df = require_data()
 
-# Mark the Explore step as completed.
 st.session_state[state.EXPLORED] = True
 
-# Dataset overview
 summary = summarize(df)
 
 numeric_columns = summary["numeric_columns"]
@@ -351,3 +356,4 @@ else:
 
             except (ValueError, TypeError) as error:
                 st.warning(str(error))
+

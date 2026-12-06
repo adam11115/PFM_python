@@ -115,6 +115,7 @@ if st.button("Train model", type="primary"):
     st.session_state[state.MODEL] = pipeline
     st.session_state[state.MODEL_NAME] = algorithm
     st.session_state[state.METRICS] = results["test"]  # read by the Results page
+    st.session_state[state.CV_RESULT] = cv_result
     st.session_state[state.RUNS][run_label(algorithm, params)] = {
         "task": task,
         "metrics": scalar_metrics(results["test"]),
