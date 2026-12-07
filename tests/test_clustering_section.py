@@ -1,4 +1,4 @@
-"""UI tests for components/clustering_section.py and pages/8_Clustering.py."""
+"""UI tests for components/clustering_section.py and clustering inside pages/4_Model.py."""
 
 import io
 from pathlib import Path
@@ -144,10 +144,22 @@ def test_exported_kmeans_model_from_state_can_be_reloaded():
     assert (loaded["model"].predict(df) == saved["labels"].to_numpy()).all()
 
 
-def test_clustering_page_runs_cleanly():
-    page_path = Path(__file__).resolve().parent.parent / "pages" / "8_Clustering.py"
+def test_model_page_supports_clustering_without_split():
+    page_path = Path(__file__).resolve().parent.parent / "pages" / "4_Model.py"
+    df = load_iris(as_frame=True).frame.drop(columns=["target"])
     at = AppTest.from_file(page_path, default_timeout=30)
+    at.session_state["df"] = df
+    at.session_state["df_raw"] = df
     at.run()
 
     assert not at.exception
-    assert not at.multiselect
+    assert at.radio[0].options == ["classification", "regression", "clustering"]
+    assert any("No train/test split yet" in w.value for w in at.warning)
+
+    at.radio[0].set_value("clustering").run()
+    assert not at.exception
+    at.button(key="clustering_run_btn").click().run()
+
+    assert not at.exception
+    assert at.session_state["clustering"] is not None
+    assert len(at.session_state["clustering"]["labels"]) == 150
