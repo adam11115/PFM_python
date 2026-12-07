@@ -6,6 +6,7 @@ classification plots (US31) and model comparison (US28).
 import streamlit as st
 
 from components.classification_section import render_classification_section
+from components.clustering_section import render_clustering_results
 from components.comparison_section import render_comparison_section
 from core import state
 from core.ui import page_header, require_data, setup_page
@@ -16,12 +17,13 @@ state.init_state()
 setup_page("Results", "📊")
 page_header("📊", "Results", "See how well your model performs.", "#C9B6FF")
 
-require_data()
+df = require_data()
 
 task = st.session_state[state.TASK]
 model = st.session_state[state.MODEL]
 metrics = st.session_state[state.METRICS]
 cv_result = st.session_state[state.CV_RESULT]
+clustering = state.get_clustering()
 
 
 def render_regression_metrics(metrics):
@@ -122,7 +124,11 @@ def render_cross_validation(cv_result):
             )
 
 
-if model is None or metrics is None:
+if clustering is not None and (task == "clustering" or model is None):
+    st.caption("Model: K-Means | Task: clustering")
+    render_clustering_results(df)
+
+elif model is None or metrics is None:
     st.info(
         "No evaluation results yet. "
         "Go to the Model page, configure an algorithm and train it first."
