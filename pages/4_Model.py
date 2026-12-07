@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 
+from components.clustering_section import render_clustering_section
 from core import state
 from core.evaluation import evaluate_cross_validation
 from core.models import (
@@ -30,6 +31,29 @@ X_test = st.session_state[state.X_TEST]
 y_train = st.session_state[state.Y_TRAIN]
 y_test = st.session_state[state.Y_TEST]
 
+# ---- 1. task (auto-detected, the user can correct it)
+TASKS = ["classification", "regression", "clustering"]
+suggested = st.session_state[state.TASK]
+if suggested not in TASKS:
+    if y_train is not None:
+        try:
+            suggested = detect_task(y_train.to_frame(name="target"), "target")
+        except ValueError:
+            suggested = "classification"
+    else:
+        suggested = "classification"
+task = st.radio(
+    "Task",
+    TASKS,
+    index=TASKS.index(suggested),
+    horizontal=True,
+    help="Detected from the target column. Change it if the guess is wrong.",
+)
+
+if task == "clustering":
+    render_clustering_section()
+    st.stop()
+
 if X_train is None or X_test is None:
     st.warning(
         "No train/test split yet. Go to the Preprocess page, choose the target "
@@ -41,21 +65,6 @@ st.caption(
     f"Dataset: {state.get_source() or 'unnamed'} | "
     f"train: {len(X_train)} rows | test: {len(X_test)} rows | "
     f"{X_train.shape[1]} features"
-)
-
-# ---- 1. task (auto-detected, the user can correct it)
-suggested = st.session_state[state.TASK]
-if suggested not in ("classification", "regression"):
-    try:
-        suggested = detect_task(y_train.to_frame(name="target"), "target")
-    except ValueError:
-        suggested = "classification"
-task = st.radio(
-    "Task",
-    ["classification", "regression"],
-    index=["classification", "regression"].index(suggested),
-    horizontal=True,
-    help="Detected from the target column. Change it if the guess is wrong.",
 )
 
 # ---- 2. algorithm
