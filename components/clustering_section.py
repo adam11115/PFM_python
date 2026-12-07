@@ -20,7 +20,7 @@ from core.clustering import (
 )
 from core.model_io import model_to_bytes
 from core.results_export import MIME_BINARY, MIME_CSV, dataframe_csv_bytes
-from core.state import TARGET, get_clustering, get_df, set_clustering
+from core.state import TARGET, TASK, get_clustering, get_df, set_clustering
 from core.ui import sticker
 from core.visualization import plot_clusters_pca
 
@@ -202,36 +202,51 @@ def _with_cluster_column(df: pd.DataFrame, labels: pd.Series) -> pd.DataFrame:
 def _render_run_section(X: pd.DataFrame, params: dict) -> None:
     """Run K-Means and save the fitted pipeline and results to shared state."""
     st.subheader("4. Run K-Means")
-    if not st.button("Run K-Means", type="primary", key="clustering_run_btn"):
-        return
+    if st.button("Run K-Means", type="primary", key="clustering_run_btn"):
+        try:
+            pipeline = build_kmeans_pipeline(X, params)
+            with st.spinner("Clustering..."):
+                fit_result = fit_clusters(pipeline, X)
+                try:
+                    metrics = evaluate_clustering(pipeline, X)
+                except ValueError:
+                    metrics = {"Silhouette": None, "Inertia": fit_result["inertia"]}
+        except ValueError as error:
+            st.error(str(error))
+            return
+        except Exception as error:
+            st.error(f"Clustering failed: {error}")
+            return
 
-    try:
-        pipeline = build_kmeans_pipeline(X, params)
-        with st.spinner("Clustering..."):
-            fit_result = fit_clusters(pipeline, X)
-            try:
-                metrics = evaluate_clustering(pipeline, X)
-            except ValueError:
-                metrics = {"Silhouette": None, "Inertia": fit_result["inertia"]}
-    except ValueError as error:
-        st.error(str(error))
-        return
-    except Exception as error:
-        st.error(f"Clustering failed: {error}")
-        return
+        set_clustering(
+            {
+                "pipeline": pipeline,
+                "columns": X.columns.tolist(),
+                "params": dict(params),
+                "labels": fit_result["labels"],
+                "sizes": fit_result["sizes"],
+                "centers": fit_result["centers"],
+                "metrics": metrics,
+            }
+        )
+        st.session_state[TASK] = "clustering"
+        st.success(
+            f"K-Means trained with K = {params['n_clusters']} clusters. "
+            "Details are on the Results page."
+        )
 
-    set_clustering(
-        {
-            "pipeline": pipeline,
-            "columns": X.columns.tolist(),
-            "params": dict(params),
-            "labels": fit_result["labels"],
-            "sizes": fit_result["sizes"],
-            "centers": fit_result["centers"],
-            "metrics": metrics,
+        silhouette = metrics.get("Silhouette")
+        summary = {
+            "Silhouette": f"{silhouette:.4f}" if silhouette is not None else "N/A",
+            "Inertia": f"{metrics['Inertia']:.2f}",
         }
-    )
-    st.success(f"K-Means finished with K = {params['n_clusters']} clusters.")
+        st.table(pd.DataFrame.from_dict(summary, orient="index", columns=["Value"]))
+    elif get_clustering() is not None:
+        existing = get_clustering()
+        st.info(
+            f"A K-Means model (K = {existing['params']['n_clusters']}) is already trained. "
+            "Details are on the Results page, or run again to replace it."
+        )
 
 
 def _render_downloads(labeled_df: pd.DataFrame, result: dict) -> None:
@@ -268,16 +283,22 @@ def _render_downloads(labeled_df: pd.DataFrame, result: dict) -> None:
         )
 
 
-def _render_results(df: pd.DataFrame) -> None:
-    """Display metrics, cluster summary, 2D PCA plot and downloads."""
+def render_clustering_results(df: pd.DataFrame | None = None) -> None:
+    """Display clustering metrics, cluster summary, 2D PCA plot and downloads."""
+    df = df if df is not None else get_df()
     result = get_clustering()
-    if result is None:
+    if df is None or result is None:
+        sticker(
+            "No clustering model yet",
+            "Run K-Means on the Model page to see its results here.",
+            empty=True,
+        )
         return
 
-    st.subheader("5. Clustering results")
+    st.subheader("Clustering metrics")
     columns = result["columns"]
     st.caption(
-        f"Last run: K = {result['params']['n_clusters']} on "
+        f"K = {result['params']['n_clusters']} on "
         f"{len(columns)} column(s): {', '.join(columns)}."
     )
 
@@ -323,7 +344,7 @@ def _render_results(df: pd.DataFrame) -> None:
 
 
 def render_clustering_section() -> None:
-    """Render the Clustering workflow inside a Streamlit page."""
+    """Render the Clustering setup and training workflow on the Model page."""
     df = get_df()
     if df is None:
         sticker(
@@ -344,4 +365,3 @@ def render_clustering_section() -> None:
     params = _hyperparam_inputs(len(X))
     _render_elbow_section(X, params)
     _render_run_section(X, params)
-    _render_results(df)
