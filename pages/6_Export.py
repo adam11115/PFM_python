@@ -2,10 +2,11 @@ import streamlit as st
 
 from core import state
 from core.results_export import EXPORT_OPTIONS, available_charts, build_export_files
-from core.ui import page_header, require_data, setup_page, sticker
+from core.ui import next_step, page_header, pipeline_tracker, require_data, setup_page, sticker
 
-setup_page("Export", "📦")
-page_header("📦", "Export", "Download your data, results, trained model and reports.", "#FFB98A")
+setup_page("Export", "export")
+page_header("export", "Export", "Download your data, results, trained model and reports.")
+pipeline_tracker()
 
 df = require_data()
 
@@ -92,6 +93,10 @@ if ready:
                 mime=info["mime"],
                 key=f"download_{name}",
                 on_click=state.mark_exported,
-                use_container_width=True,
+                width="stretch",
             )
             st.caption(f"{info['description']} ({len(info['data']) / 1024:.1f} KB)")
+
+if has_results:
+    st.divider()
+    next_step("pages/9_Predict.py", "Predict on new data")

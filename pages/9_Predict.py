@@ -7,12 +7,11 @@ and all logic lives in core/model_io.py and core/prediction.py.
 from components.prediction_section import render_prediction_section
 from core.ui import page_header, pipeline_tracker, setup_page
 
-setup_page("Predict", icon="🔮")
+setup_page("Predict", icon="predict")
 page_header(
-    "🔮",
-    "Predict on New Data",
+    "predict",
+    "Predict on new data",
     "Load a saved .joblib model (or use the one in session) and score new rows.",
-    color="#8FE3C0",
 )
 pipeline_tracker()
 render_prediction_section()

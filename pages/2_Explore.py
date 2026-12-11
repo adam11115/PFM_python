@@ -1,4 +1,3 @@
-
 import streamlit as st
 import io
 
@@ -12,7 +11,7 @@ from core.visualization import (
     plot_correlation_heatmap,
     plot_pairplot,
 )
-from core.ui import page_header, require_data, setup_page
+from core.ui import next_step, page_header, pipeline_tracker, require_data, setup_page
 
 
 # ---------------------------------------------------------
@@ -39,7 +38,7 @@ def render_chart_with_download(fig, filename, key):
     with col_chart:
         st.pyplot(
             fig,
-            use_container_width=True,
+            width="stretch",
             clear_figure=True,
         )
 
@@ -56,14 +55,14 @@ def render_chart_with_download(fig, filename, key):
 # Page setup
 # ---------------------------------------------------------
 
-setup_page("Explore", "🔎")
+setup_page("Explore", "explore")
 
 page_header(
-    "🔎",
+    "explore",
     "Explore",
     "Look at your data before you change it.",
-    "#FFD96B",
 )
+pipeline_tracker()
 
 df = require_data()
 
@@ -103,12 +102,12 @@ st.caption(
 )
 
 with st.expander("Dataset preview", expanded=True):
-    st.dataframe(df.head(10), use_container_width=True)
+    st.dataframe(df.head(10), width="stretch")
 
 with st.expander("Column information"):
     st.dataframe(
         summary["columns"],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -116,7 +115,7 @@ if summary["numeric_stats"] is not None:
     with st.expander("Numerical statistics"):
         st.dataframe(
             summary["numeric_stats"],
-            use_container_width=True,
+            width="stretch",
         )
 
 st.divider()
@@ -357,3 +356,5 @@ else:
             except (ValueError, TypeError) as error:
                 st.warning(str(error))
 
+st.divider()
+next_step("pages/3_Preprocess.py", "Continue to Preprocess")

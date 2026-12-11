@@ -21,15 +21,14 @@ from core.preprocessing import (
     split_columns,
     split_dataset,
 )
-from core.ui import page_header, pipeline_tracker, require_data, setup_page
+from core.ui import advance, next_step, page_header, pipeline_tracker, require_data, setup_page
 
 state.init_state()
-setup_page("Preprocess", icon="🧹")
+setup_page("Preprocess", icon="preprocess")
 page_header(
-    "🧹",
+    "preprocess",
     "Preprocess",
     "Clean the data, choose the target and split it into train and test.",
-    color="#FF8DB9",
 )
 pipeline_tracker()
 
@@ -145,7 +144,10 @@ if st.button("Split data", type="primary"):
     st.session_state[state.TARGET] = target
     st.session_state[state.FEATURES] = features
     st.session_state[state.TASK] = task
-    st.success(f"Split done: {len(X_train)} train rows, {len(X_test)} test rows.")
+    advance(
+        "pages/4_Model.py",
+        f"Split done: {len(X_train)} train rows, {len(X_test)} test rows.",
+    )
 
 if st.session_state[state.X_TRAIN] is not None:
     st.caption(
@@ -154,3 +156,4 @@ if st.session_state[state.X_TRAIN] is not None:
         "You can now open the Model page."
     )
     st.dataframe(st.session_state[state.X_TRAIN].head())
+    next_step("pages/4_Model.py", "Continue to Model")

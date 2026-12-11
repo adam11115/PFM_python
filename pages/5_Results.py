@@ -1,4 +1,3 @@
-
 """Results page: evaluation metrics (US24, US25), cross-validation (US26),
 classification plots (US31) and model comparison (US28).
 """
@@ -9,13 +8,14 @@ from components.classification_section import render_classification_section
 from components.clustering_section import render_clustering_results
 from components.comparison_section import render_comparison_section
 from core import state
-from core.ui import page_header, require_data, setup_page
+from core.ui import next_step, page_header, pipeline_tracker, require_data, setup_page
 
 
 state.init_state()
 
-setup_page("Results", "📊")
-page_header("📊", "Results", "See how well your model performs.", "#C9B6FF")
+setup_page("Results", "results")
+page_header("results", "Results", "See how well your model performs.")
+pipeline_tracker()
 
 df = require_data()
 
@@ -110,7 +110,7 @@ def render_cross_validation(cv_result):
             "Score": [round(float(score), 4) for score in scores],
         }
 
-        st.dataframe(score_table, use_container_width=True)
+        st.dataframe(score_table, width="stretch")
 
         # Center and reduce the cross-validation chart.
         left, center, right = st.columns([1, 3, 1])
@@ -120,7 +120,7 @@ def render_cross_validation(cv_result):
                 score_table,
                 x="Fold",
                 y="Score",
-                use_container_width=True,
+                width="stretch",
             )
 
 
@@ -164,3 +164,5 @@ else:
 st.divider()
 render_comparison_section()
 
+st.divider()
+next_step("pages/6_Export.py", "Continue to Export")

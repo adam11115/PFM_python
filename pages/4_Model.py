@@ -22,9 +22,16 @@ from core.models import (
 )
 from core.preprocessing import detect_task
 from core.model_plots import MODEL_PLOTS, available_model_plots
+from core.ui import next_step, page_header, pipeline_tracker, setup_page
 
 state.init_state()
-st.title("Model")
+setup_page("Model", icon="model")
+page_header(
+    "model",
+    "Model",
+    "Pick an algorithm, tune it and train it.",
+)
+pipeline_tracker()
 
 X_train = st.session_state[state.X_TRAIN]
 X_test = st.session_state[state.X_TEST]
@@ -52,6 +59,8 @@ task = st.radio(
 
 if task == "clustering":
     render_clustering_section()
+    if state.get_clustering() is not None:
+        next_step("pages/5_Results.py", "Continue to Results")
     st.stop()
 
 if X_train is None or X_test is None:
@@ -158,3 +167,6 @@ elif st.session_state[state.MODEL] is not None:
         f"A {st.session_state[state.MODEL_NAME]} model is already trained. "
         "Train again to replace it."
     )
+
+if st.session_state[state.MODEL] is not None:
+    next_step("pages/5_Results.py", "Continue to Results")
