@@ -94,7 +94,7 @@ Offrir aux étudiants une expérience pratique de la programmation et du machine
 
 ```
 PFM_python/
-├── app.py                      # Point d'entrée Streamlit : accueil et suivi de progression
+├── app.py                      # Point d'entrée Streamlit : menu des pages (avec icônes) et accueil
 ├── .streamlit/config.toml      # thème de couleurs
 ├── pages/
 │   ├── 1_Data.py               # importer / créer / récupérer un jeu de données
@@ -104,8 +104,12 @@ PFM_python/
 │   ├── 5_Results.py            # métriques et graphiques de résultats
 │   ├── 6_Export.py             # export des données, résultats, modèle et rapports
 │   └── 7_Help.py               # tutoriels et explications des algorithmes
-├── components/
-│   └── classification_section.py   # matrice de confusion, ROC, frontière de décision (page Results)
+├── components/                 # sections réutilisables des pages
+│   ├── preprocess_section.py   # valeurs aberrantes et encodage (page Preprocess)
+│   ├── clustering_section.py   # K-Means (pages Model et Results)
+│   ├── classification_section.py   # matrice de confusion, ROC, frontière de décision (page Results)
+│   ├── comparison_section.py   # comparaison des modèles entraînés (page Results)
+│   └── prediction_section.py   # prédiction sur de nouvelles données (page Predict)
 ├── core/                       # TOUTE la logique est ici (aucun code d'interface, sauf ui.py)
 │   ├── data_loader.py          # CSV / Excel / JSON / OpenML / URL / jeux d'exemple
 │   ├── importer.py             # import de jeux de données
@@ -121,8 +125,8 @@ PFM_python/
 │   ├── results_export.py       # fichiers de la page Export : CSV, Excel, modèle, rapports
 │   ├── manual.py               # création d'un jeu de données à la main (tableau éditable)
 │   ├── state.py                # définition centrale des clés de st.session_state
-│   └── ui.py                   # thème commun : couleurs, en-tête de page, suivi de progression
-├── docs/                       # explications des algorithmes, tutoriel, captures d'écran
+│   └── ui.py                   # thème commun : palette, icônes, en-tête de page, suivi de progression, navigation
+├── docs/                       # tutorial.md (tutoriel), algorithms/ (explications des algorithmes)
 ├── tests/                      # tests unitaires pytest pour core/
 ├── data/sample/                # petits jeux de données pour les démos et les tests
 ├── pytest.ini
@@ -365,11 +369,6 @@ Gardez un **burndown chart par sprint** ; avec les notes de revue et les actions
 - **À abandonner en premier en cas de manque de temps :** US3 et US29.
 - **Remarque :** à 4, le plan en 5 semaines offre une marge. Utilisez-la pour les tests et la documentation plutôt que pour ajouter des fonctionnalités.
 
-### Modèle de rétrospective (à chaque sprint)
-
-| À garder | À arrêter | À essayer au prochain sprint |
-|---|---|---|
-| ... | ... | ... |
 
 ---
 
@@ -670,6 +669,7 @@ Utilisez **au moins un jeu de données par type de tâche** (régression, classi
 
 ### Prérequis
 - **Python 3.11 ou plus récent** et **Git**.
+- **Streamlit 1.40 ou plus récent** (les icônes et le menu de l'application en ont besoin) : `requirements.txt` contient `streamlit>=1.40`.
 - Une connexion internet n'est nécessaire que pour les imports par URL et OpenML, et la première fois que vous chargez les jeux d'exemple `california_housing` ou `titanic` (ils sont téléchargés une fois, puis gardés en cache). Les autres jeux d'exemple fonctionnent hors ligne.
 
 ### Installation
@@ -711,7 +711,7 @@ pytest --cov=core --cov-report=term-missing
 | **Export** | Télécharger le jeu de données nettoyé, les métriques (CSV ou Excel), les prédictions du jeu de test, le modèle entraîné et un rapport HTML ou PDF avec ses graphiques. |
 | **Help** | Lire un guide rapide de chaque étape de l'application. Chaque algorithme a aussi une description d'une ligne sur la page Model. |
 
-Les six autocollants de la page d'accueil se remplissent au fur et à mesure que vous avancez de Data à Export.
+Le suivi de progression affiché en haut des pages se remplit au fur et à mesure que vous avancez de Data à Export. Quand une étape est terminée (import des données, découpage train/test), l'application ouvre automatiquement la page suivante. L'interrupteur **Go to the next step automatically** de la barre latérale désactive ce comportement ; un bouton **Continue to ...** en bas de chaque page permet alors de passer à l'étape suivante.
 
 ### Algorithmes
 
@@ -758,6 +758,8 @@ Streamlit réexécute la page à chaque clic : tout ce qui doit survivre est don
 | `ModuleNotFoundError: No module named 'core'` | Vous n'êtes pas à la racine du projet. Placez-vous dans le dossier qui contient `app.py` et relancez la commande. |
 | `ImportError: cannot import name ... from 'core.state'` | Votre `core/state.py` local est obsolète. Lancez `git pull`. |
 | Les couleurs du thème ne changent pas | Arrêtez Streamlit et relancez-le : `.streamlit/config.toml` n'est lu qu'au démarrage. |
+| Une icône ne s'affiche pas ou une erreur parle d'une icône Material | Votre Streamlit est trop ancien : `pip install -U "streamlit>=1.40"`. |
+| Une nouvelle page n'apparaît pas dans le menu | Ajoutez-la à la liste `PAGES` de `app.py` : le menu est construit à partir de cette liste. |
 | Le chargement de `titanic` ou `california_housing` échoue | Vérifiez votre connexion internet (premier chargement uniquement). |
 
 ### Équipe
@@ -770,7 +772,8 @@ Streamlit réexécute la page à chaque clic : tout ce qui doit survivre est don
 | Dev D | Interface, export, documentation et QA | Hajar Tigharmte |
 
 ### Documentation complémentaire
-- Tutoriel utilisateur (`docs/tutorial.md`) et pages d'explication des algorithmes (`docs/algorithms/`) : prévus au Sprint 5 (US39, US40).
+- Tutoriel utilisateur : [`docs/tutorial.md`](docs/tutorial.md), également affiché dans l'onglet **Tutorial** de la page **Help**.
+- Explications des algorithmes : `docs/algorithms/`, affichées dans l'onglet **Algorithms** de la page **Help**.
 
 ---
 
