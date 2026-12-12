@@ -655,3 +655,77 @@
   .st-key-workspace_tools, .st-key-workspace_output,
   :has(> .st-key-workspace_tools), :has(> .st-key-workspace_output)
 ) { display: none; }
+
+
+/* Output pane: lower when collapsed, higher when expanded */
+[data-testid="stHorizontalBlock"].st-key-workspace_shell.st-key-workspace_shell {
+  --output-size: clamp(9rem, 20dvh, 13rem);
+}
+[data-testid="stHorizontalBlock"].st-key-workspace_shell.st-key-workspace_shell[data-output-expanded="true"] {
+  --output-size: clamp(20rem, 68dvh, 46rem);
+}
+
+/* Results: collapsed = only the bar with the Expand button */
+[data-testid="stHorizontalBlock"].st-key-workspace_shell.st-key-workspace_shell:has(.st-key-results_wide):not([data-output-expanded="true"]) {
+  --output-size: 3.2rem;
+}
+.st-key-workspace_shell:has(.st-key-results_wide):not([data-output-expanded="true"]) .st-key-workspace_output_body {
+  display: none;
+}
+
+/* Keep the work area and the Output pane visibly apart, without changing colours */
+[data-testid="stVerticalBlock"].st-key-workspace_output {
+  border-top: 2px solid var(--wb-accent);
+  box-shadow: 0 -14px 26px -12px color-mix(in srgb, black 60%, transparent);
+  position: relative;
+  z-index: 2;
+}
+
+/* Sidebar hierarchy: section title > item > group content */
+.st-key-workbench_nav.st-key-workbench_nav .wb-nav-label {
+  margin: 1.2rem 0 .3rem;
+  padding: .7rem .75rem 0;
+  border-top: 1px solid var(--wb-border);
+  color: var(--wb-accent);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+/* items under a title */
+.st-key-workbench_nav.st-key-workbench_nav [data-testid="stPageLink-NavLink"] {
+  padding-left: 1.35rem;
+  font-size: .86rem;
+  font-weight: 500;
+}
+
+/* collapsible groups: Preparation tools, Classification, Regression, Clustering */
+.st-key-workbench_nav.st-key-workbench_nav [data-testid="stExpander"] summary {
+  padding-left: 1.35rem;
+  font-size: .84rem;
+  font-weight: 500;
+}
+
+/* what is inside a group sits one level deeper, with a guide line */
+.st-key-workbench_nav.st-key-workbench_nav [data-testid="stExpanderDetails"] {
+  margin-left: 1.7rem;
+  padding-left: 0;
+  border-left: 1px solid var(--wb-border);
+}
+.st-key-workbench_nav.st-key-workbench_nav [data-testid="stExpanderDetails"] [data-testid="stPageLink-NavLink"] {
+  padding-left: .8rem;
+  font-size: .8rem;
+}
+
+/* Output pane, collapsed: only as tall as its header, tabs and sub-tabs.
+   Tables are hidden until Expand, so no half-cut row peeks out at the bottom. */
+@media (min-width: 1080px) and (min-height: 670px) {
+  [data-testid="stHorizontalBlock"].st-key-workspace_shell.st-key-workspace_shell:not([data-output-expanded="true"]) {
+    grid-template-rows: auto minmax(0, 1fr) fit-content(12rem) !important;
+  }
+  .st-key-workspace_shell:not([data-output-expanded="true"]) .st-key-workspace_output_body
+    :is([data-testid="stDataFrame"], [data-testid="stTable"]) {
+    display: none;
+  }
+}
