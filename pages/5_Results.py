@@ -198,7 +198,7 @@ else:
         "Train an algorithm on the Model page to see performance metrics and diagnostics.",
     )
 
-with output_panel():
+with st.container(key="results_wide"):
     sections = ["Diagnostics", "Compare experiments"]
     if show_validation:
         sections.append("Cross-validation")

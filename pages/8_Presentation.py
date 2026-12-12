@@ -4,11 +4,12 @@ import pandas as pd
 import streamlit as st
 
 from core import state
-from core.analysis import PRIMARY_METRICS, dataset_counts, describe_score
+from core.analysis import BASELINE_NAMES, PRIMARY_METRICS, dataset_counts, describe_score
 from core.ui import page_header, page_link, require_data
 
 STAGES = ("Data", "Preparation", "Comparison", "Conclusion")
 STAGE_KEY = "presentation_stage"
+LOWER_IS_BETTER = {"MAE", "MSE", "RMSE", "Inertia"}
 
 
 def move_stage(offset: int) -> None:
@@ -82,25 +83,67 @@ with st.container(key="presentation_full" if full else "presentation_screen"):
     elif stage == "Comparison":
         st.header("How do the experiments compare?")
         if selected:
-            metric = PRIMARY_METRICS[selected["task"]]
+            task = selected["task"]
+            metric = PRIMARY_METRICS[task]
             comparable = [
-                run for run in runs if run["task"] == selected["task"]
+                run for run in runs if run["task"] == task
                 and (run["split_id"] == selected["split_id"] if selected["split_id"] else run is selected)
             ]
-            scores = [
+            # Re-running the same configuration counts once: keep the latest run.
+            latest = {}
+            for run in comparable:
+                params = sorted(run["params"].items(), key=lambda item: item[0])
+                latest[(run["algorithm"], repr(params), repr(run["features"]), run["target"])] = run
+            comparable = list(latest.values())
+
+            table = pd.DataFrame([
                 {
                     "Experiment": f"{run['algorithm']} · {run['id']}",
                     metric: run["metrics"].get(metric),
                     "Scope": f"Test · {run['n_test']:,} rows" if run["n_test"] is not None else "Clustering fit",
                 }
                 for run in comparable
-            ]
-            if selected["baseline"]:
-                scores.append({"Experiment": "Baseline", metric: selected["baseline"].get(metric), "Scope": "Same test rows"})
-            table = pd.DataFrame(scores)
+            ])
+            table[metric] = pd.to_numeric(table[metric], errors="coerce")
+            lower_is_better = metric in LOWER_IS_BETTER
+            table = table.sort_values(
+                metric, ascending=lower_is_better, na_position="last"
+            ).reset_index(drop=True)
+
+            # The baseline is a reference, not a bar: it would squash the real differences.
+            baseline = selected["baseline"].get(metric) if selected["baseline"] else None
             if table[metric].notna().any():
-                st.bar_chart(table, x="Experiment", y=metric, sort=False, height=300)
-            st.dataframe(table, hide_index=True)
+                st.bar_chart(
+                    table, x="Experiment", y=metric, sort=False, horizontal=True,
+                    height=max(220, 50 * len(table)),
+                )
+                st.caption(f"Best first. {'Lower' if lower_is_better else 'Higher'} {metric} is better.")
+            if baseline is not None and pd.notna(table[metric].iloc[0]):
+                best = float(table[metric].iloc[0])
+                text = (
+                    f"Baseline ({BASELINE_NAMES[task]}): {metric} {float(baseline):.4f}. "
+                    f"Best experiment: {table['Experiment'].iloc[0]}, {metric} {best:.4f}"
+                )
+                if lower_is_better and baseline > 0:
+                    text += f", {(baseline - best) / baseline:.0%} lower than the baseline."
+                else:
+                    text += "."
+                st.info(text)
+
+            shown = table
+            if baseline is not None:
+                shown = pd.concat([
+                    table,
+                    pd.DataFrame([{
+                        "Experiment": f"Baseline · {BASELINE_NAMES[task]}",
+                        metric: baseline,
+                        "Scope": "Same test rows",
+                    }]),
+                ], ignore_index=True)
+            st.dataframe(
+                shown, hide_index=True,
+                column_config={metric: st.column_config.NumberColumn(format="%.4f")},
+            )
             if full:
                 page_link("pages/5_Results.py", "Inspect the evaluation", ":material/arrow_forward:")
         elif full:

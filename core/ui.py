@@ -186,12 +186,28 @@ _PREPARATION_TOOLS = (
     ("Train/test split", "split"),
 )
 
+_DATA_ICONS = {
+    "Upload a file": ":material/upload_file:",
+    "Sample datasets": ":material/dataset:",
+    "Web link": ":material/link:",
+    "OpenML": ":material/public:",
+    "Build a table": ":material/table_chart:",
+}
+_PREPARATION_ICONS = {
+    "Duplicates": ":material/content_copy:",
+    "Missing values": ":material/help_center:",
+    "Outliers": ":material/scatter_plot:",
+    "Encode categories": ":material/category:",
+    "Train/test split": ":material/call_split:",
+}
+
 
 def _preparation_shortcuts() -> None:
     with st.expander("Preparation tools"):
         for label, step in _PREPARATION_TOOLS:
             st.page_link(
                 "pages/3_Preprocess.py", label=label, width="stretch",
+                icon=_PREPARATION_ICONS.get(label),
                 query_params={"step": step},
             )
 
@@ -253,7 +269,7 @@ def setup_workspace(pages: dict[str, list], current_page) -> None:
 
             st.html('<p class="wb-nav-label">Data</p>')
             for label, params in _DATA_TOOLS:
-                st.page_link("pages/1_Data.py", label=label, width="stretch", query_params=params)
+                st.page_link("pages/1_Data.py", label=label, icon=_DATA_ICONS.get(label), width="stretch", query_params=params)
 
             st.html('<p class="wb-nav-label">DP · Data preparation</p>')
             _preparation_shortcuts()
