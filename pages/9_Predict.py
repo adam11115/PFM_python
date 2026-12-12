@@ -1,17 +1,13 @@
-"""Predict page: load a saved model and predict on new data (US35, US37).
+"""Apply a saved or in-session model to new data."""
 
-Only UI layout lives here; the section lives in components/prediction_section.py
-and all logic lives in core/model_io.py and core/prediction.py.
-"""
+import streamlit as st
 
 from components.prediction_section import render_prediction_section
-from core.ui import page_header, pipeline_tracker, setup_page
+from core.ui import page_header
 
-setup_page("Predict", icon="predict")
 page_header(
-    "predict",
-    "Predict on new data",
-    "Load a saved .joblib model (or use the one in session) and score new rows.",
+    "Make predictions",
+    "Select a trained model and apply it to new rows from a dataset.",
 )
-pipeline_tracker()
-render_prediction_section()
+with st.container(border=True):
+    render_prediction_section()

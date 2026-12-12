@@ -1,34 +1,20 @@
-"""Shared look and feel: a clean analytics workspace (light theme).
+"""Shared navigation, page layout and session controls."""
 
-Every page starts with setup_page(...) then page_header(...).
-
-Icons have one name for the whole app (see _ICONS):
-- icon_html(name) draws the icon inside custom HTML (page header, tracker);
-- material_icon(name) gives the ":material/...:" text that st.tabs, st.button,
-  st.page_link and st.expander accept.
-
-To change the colours, edit the constants below and .streamlit/config.toml.
-"""
 from __future__ import annotations
 
 import base64
+from html import escape
+from pathlib import Path
 import re
 
 import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
-from core.state import (
-    auto_advance_enabled,
-    can_undo,
-    get_df,
-    get_source,
-    history_labels,
-    init_state,
-    pop_notices,
-    progress,
-    queue_notice,
-    set_auto_advance,
-    undo,
-)
+from core import state
+from core.models import list_algorithms
+from core.workspace import heading_panel
+
+STYLE_DIR = Path(__file__).resolve().parents[1] / ".streamlit"
 
 # ------------------------------------------------------------------ palette
 INK = "#0F172A"
@@ -38,13 +24,12 @@ BG = "#F8FAFC"
 CARD = "#FFFFFF"
 PRIMARY = "#2563EB"
 PRIMARY_SOFT = "#EFF6FF"
-ACCENT = "#0D9488"  # teal. For a pink accent use "#EC4899"
+ACCENT = "#0D9488"
 ACCENT_TEXT = "#0F766E"
 LOCKED_BG = "#F1F5F9"
 LOCKED_ICON = "#64748B"
 
 # ------------------------------------------------------------------- icons
-# name -> (SVG shapes on a 24x24 grid, Material Symbols name)
 _ICONS = {
     "default": (
         '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>'
@@ -136,6 +121,15 @@ _ICONS = {
     ),
 }
 
+STEPS = [
+    ("data", "Data", "pages/1_Data.py"),
+    ("explore", "Explore", "pages/2_Explore.py"),
+    ("preprocess", "Preprocess", "pages/3_Preprocess.py"),
+    ("model", "Model", "pages/4_Model.py"),
+    ("results", "Results", "pages/5_Results.py"),
+    ("export", "Export", "pages/6_Export.py"),
+]
+
 
 def icon_names() -> list[str]:
     """Every icon name the app knows."""
@@ -166,200 +160,206 @@ def icon_html(name: str, size: int = 20, color: str = INK) -> str:
     )
 
 
-# ---------------------------------------------------------------- pipeline
-# (icon, label, page): the six stages shown in the tracker and used for navigation
-STEPS = [
-    ("data", "Data", "pages/1_Data.py"),
-    ("explore", "Explore", "pages/2_Explore.py"),
-    ("preprocess", "Preprocess", "pages/3_Preprocess.py"),
-    ("model", "Model", "pages/4_Model.py"),
-    ("results", "Results", "pages/5_Results.py"),
-    ("export", "Export", "pages/6_Export.py"),
-]
-
-# ------------------------------------------------------------------- style
-_ROOT = f"""
-:root {{
-  --ink: {INK}; --muted: {MUTED}; --border: {BORDER}; --bg: {BG}; --card: {CARD};
-  --primary: {PRIMARY}; --primary-soft: {PRIMARY_SOFT}; --accent: {ACCENT};
-}}
-"""
-
-_CSS = (
-    "<style>\n"
-    "@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&"
-    "family=IBM+Plex+Sans:wght@400;500;600&display=swap');\n"
-    + _ROOT
-    + """
-html, body, .stApp { font-family: 'IBM Plex Sans', system-ui, sans-serif; }
-.stApp { background: var(--bg); color: var(--ink); }
-h1, h2, h3, h4 { font-family: 'IBM Plex Sans', sans-serif; font-weight: 600;
-  letter-spacing: -0.01em; color: var(--ink); }
-
-section[data-testid="stSidebar"] { background: var(--card); border-right: 1px solid var(--border); }
-.side-title { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 4px 0 8px; }
-
-/* buttons */
-.stButton > button, .stDownloadButton > button, [data-testid="stPageLink"] a {
-  font-weight: 500; border-radius: 8px; border: 1px solid var(--border);
-  background: var(--card); color: var(--ink); box-shadow: 0 2px 6px rgba(15, 23, 42, .05);
-  transition: border-color .15s, color .15s, background .15s, box-shadow .15s, transform .15s;
+# ------------------------------------------------------ workbench navigation
+NAVIGATION = {
+    "": (("pages/0_Overview.py", "Overview", ":material/dashboard:"),),
+    "Tools": (
+        ("pages/9_Predict.py", "Predictions", ":material/online_prediction:"),
+        ("pages/8_Presentation.py", "Presentation", ":material/slideshow:"),
+        ("pages/7_Help.py", "Help", ":material/help_outline:"),
+    ),
 }
-.stButton > button:hover, .stDownloadButton > button:hover, [data-testid="stPageLink"] a:hover {
-  border-color: var(--primary); color: var(--primary); background: var(--primary-soft);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, .10); transform: translateY(-1px);
-}
-.stButton > button[kind="primary"], .stButton > button[data-testid="stBaseButton-primary"] {
-  background: var(--primary); border-color: var(--primary); color: #fff;
-}
-.stButton > button[kind="primary"]:hover, .stButton > button[data-testid="stBaseButton-primary"]:hover {
-  background: #1D4ED8; border-color: #1D4ED8; color: #fff;
-}
-.stButton > button:disabled { background: #F1F5F9; color: #94A3B8; box-shadow: none; transform: none; }
-:focus-visible { outline: 2px solid var(--primary) !important; outline-offset: 2px; }
 
-/* the "continue" link at the end of a step */
-[class*="st-key-next_step"] [data-testid="stPageLink"] a { background: var(--primary); border-color: var(--primary); }
-[class*="st-key-next_step"] [data-testid="stPageLink"] a * { color: #fff !important; }
-[class*="st-key-next_step"] [data-testid="stPageLink"] a:hover { background: #1D4ED8; border-color: #1D4ED8; }
+_DATA_TOOLS = (
+    ("Upload a file", {"source": "file"}),
+    ("Sample datasets", {"source": "sample"}),
+    ("Web link", {"source": "web"}),
+    ("OpenML", {"source": "openml"}),
+    ("Build a table", {"view": "table"}),
+)
 
-/* tabs */
-.stTabs [data-baseweb="tab-list"] { gap: 4px; border-bottom: 1px solid var(--border); }
-.stTabs [data-baseweb="tab"] { font-weight: 500; color: var(--muted); padding: 8px 14px; }
-.stTabs [aria-selected="true"] { color: var(--primary); }
-.stTabs [data-baseweb="tab-highlight"] { background: #FF8DB9; height: 3px; border-radius: 999px; }
-
-/* metrics, expanders, figures */
-[data-testid="stMetric"] { background: var(--card); border: 1px solid var(--border);
-  border-radius: 12px; padding: 14px 16px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04); }
-[data-testid="stMetricValue"] { font-family: 'IBM Plex Mono', monospace; font-weight: 500; }
-[data-testid="stMetricLabel"] { color: var(--muted); }
-[data-testid="stExpander"] details { background: var(--card); border: 1px solid var(--border);
-  border-radius: 10px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04); }
-[data-testid="stPyplotFigure"] > div, [data-testid="stImage"] img { background: var(--card);
-  border: 1px solid var(--border); border-radius: 12px; padding: 10px;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04); }
-[data-testid="stAlert"] { border-radius: 10px; }
-
-/* page header */
-.hdr { display: flex; align-items: center; gap: 14px; padding-bottom: 18px;
-  margin: 0 0 24px; border-bottom: 1px solid var(--border); }
-.hdr-icon { flex: none; width: 48px; height: 48px; display: grid; place-items: center;
-  background: linear-gradient(135deg, var(--primary-soft) 0%, #FFE4EF 100%);
-  border: 1px solid rgba(255, 141, 185, 0.35);
-  box-shadow: 0 4px 12px rgba(255, 141, 185, 0.16); border-radius: 12px; }
-.hdr-title { font-size: 1.65rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; }
-.hdr-sub { margin-top: 2px; color: var(--muted); font-size: 1rem; max-width: 70ch; }
-
-/* pipeline tracker */
-.track { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 28px; }
-.step { display: flex; align-items: center; gap: 10px; min-width: 150px; padding: 10px 14px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-  transition: transform 0.18s ease, box-shadow 0.18s ease; }
-.step:hover { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(15, 23, 42, 0.06); }
-.step-icon { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; }
-.step-name { font-weight: 600; line-height: 1.2; }
-.step-state { font-size: .8rem; line-height: 1.2; }
-.step.done { border-color: #FF8DB9; box-shadow: 0 4px 12px rgba(255, 141, 185, 0.16); }
-.step.done .step-icon { background: var(--accent); }
-.step.done .step-state { color: """ + ACCENT_TEXT + """; }
-.step.next { border: 2px solid var(--primary); padding: 9px 13px;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.10); }
-.step.next .step-icon { background: var(--primary-soft); }
-.step.next .step-state { color: var(--primary); }
-.step.locked { background: """ + LOCKED_BG + """; box-shadow: none; }
-.step.locked .step-icon { background: var(--border); }
-.step.locked .step-state { color: var(--muted); }
-
-/* cards */
-.sticker { background: var(--card); border: 1px solid var(--border); border-top: 3px solid #FF8DB9;
-  border-radius: 12px; padding: 16px 20px; height: 100%;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
-  transition: box-shadow 0.2s ease, transform 0.2s ease; }
-.sticker:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.09); }
-.sticker b { display: block; font-weight: 600; font-size: 1.05rem; margin-bottom: 4px; }
-.sticker.empty { background: transparent; border-style: dashed; border-top-style: dashed;
-  border-color: #CBD5E1; box-shadow: none; }
-.stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  padding: 14px 18px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05); }
-.stat-label { color: var(--muted); font-size: .85rem; }
-.stat-value { font-family: 'IBM Plex Mono', monospace; font-weight: 500; font-size: 1.75rem; line-height: 1.3; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-@media (max-width: 640px) { .hdr { flex-direction: column; align-items: flex-start; } }
-</style>
-"""
+_PREPARATION_TOOLS = (
+    ("Duplicates", "duplicates"),
+    ("Missing values", "missing"),
+    ("Outliers", "outliers"),
+    ("Encode categories", "encoding"),
+    ("Train/test split", "split"),
 )
 
 
-# ------------------------------------------------------------ page setup
-def setup_page(title: str, icon: str = "home") -> None:
-    """First call of every page: config, state, theme, sidebar, queued messages.
+def _preparation_shortcuts() -> None:
+    with st.expander("Preparation tools"):
+        for label, step in _PREPARATION_TOOLS:
+            st.page_link(
+                "pages/3_Preprocess.py", label=label, width="stretch",
+                query_params={"step": step},
+            )
 
-    ``icon`` is an icon name from this module (for example ``"data"``).
-    """
-    st.set_page_config(
-        page_title=f"{title} | ML Analysis",
-        page_icon=material_icon(icon),
-        layout="wide",
+
+def _algorithm_shortcuts() -> None:
+    for task in ("classification", "regression", "clustering"):
+        choices = ["K-Means"] if task == "clustering" else list_algorithms(task)
+        with st.expander(task.capitalize()):
+            for name in choices:
+                st.page_link(
+                    "pages/4_Model.py", label=name, width="stretch",
+                    query_params={"task": task, "algorithm": name},
+                )
+
+
+def _sidebar_session_controls() -> None:
+    """Preserve team session controls (undo last step & auto-advance toggle)."""
+    st.divider()
+    df = state.get_df()
+    if df is not None:
+        if st.button(
+            "Undo last step",
+            icon=material_icon("undo"),
+            disabled=not state.can_undo(),
+            key="undo_btn",
+            width="stretch",
+        ):
+            state.undo()
+            st.rerun()
+
+    auto = st.toggle(
+        "Go to the next step automatically",
+        value=state.auto_advance_enabled(),
+        key="auto_advance_toggle",
+        help="When a step is finished, open the next page without using the menu.",
     )
-    init_state()
-    st.markdown(_CSS, unsafe_allow_html=True)
-    _sidebar_panel()
-    for message in pop_notices():
+    state.set_auto_advance(auto)
+
+
+def setup_workspace(pages: dict[str, list], current_page) -> None:
+    """Load shared styles and draw the left tool menu."""
+    state.init_state()
+    st.html(STYLE_DIR / "workspace.css")
+    theme_script = (STYLE_DIR / "workspace.js").read_text(encoding="utf-8")
+    st.html(f"<script>{theme_script}</script>", unsafe_allow_javascript=True)
+    with st.sidebar:
+        st.markdown(
+            '<div class="wb-brand"><span class="wb-brand-mark" aria-hidden="true">'
+            '<i></i><i></i><i></i></span><span>ML Workbench</span></div>',
+            unsafe_allow_html=True,
+        )
+        with st.container(key="workbench_nav", gap=None):
+            overview = pages[""][0]
+            if overview.url_path == current_page.url_path:
+                with st.container(key="workbench_current", gap=None):
+                    st.page_link(overview, width="stretch")
+            else:
+                st.page_link(overview, width="stretch")
+
+            st.html('<p class="wb-nav-label">Data</p>')
+            for label, params in _DATA_TOOLS:
+                st.page_link("pages/1_Data.py", label=label, width="stretch", query_params=params)
+
+            st.html('<p class="wb-nav-label">DP · Data preparation</p>')
+            _preparation_shortcuts()
+            st.html('<p class="wb-nav-label">ML algorithms</p>')
+            _algorithm_shortcuts()
+            st.html('<p class="wb-nav-label">Tools</p>')
+            for page in pages["Tools"]:
+                if page.url_path == current_page.url_path:
+                    with st.container(key="workbench_current", gap=None):
+                        st.page_link(page, width="stretch")
+                else:
+                    st.page_link(page, width="stretch")
+
+        _sidebar_session_controls()
+
+    for message in state.pop_notices():
         st.toast(message, icon=material_icon("check"))
 
 
-def _sidebar_panel() -> None:
-    with st.sidebar:
+def setup_page(title: str, icon: str = "home") -> None:
+    """Standalone fallback page setup when a page is executed directly."""
+    st.set_page_config(
+        page_title=f"{title} | ML Workbench",
+        page_icon=material_icon(icon),
+        layout="wide",
+    )
+    state.init_state()
+    if (STYLE_DIR / "workspace.css").is_file():
+        st.html(STYLE_DIR / "workspace.css")
+    for message in state.pop_notices():
+        st.toast(message, icon=material_icon("check"))
+
+
+def page_header(first: str, second: str, third: str | None = None, color: str | None = None) -> None:
+    """Render a consistent heading on any app page.
+
+    Supports both ``page_header(title, subtitle)`` (ML Workbench) and
+    ``page_header(icon, title, subtitle)`` (legacy / test signature).
+    """
+    state.init_state()
+    if third is not None:
+        icon, title, subtitle = first, second, third
         st.markdown(
-            f'<div class="side-title">{icon_html("session", 18, PRIMARY)} Session</div>',
+            f'<div class="hdr"><div class="hdr-icon">{icon_html(icon, 26, PRIMARY)}</div>'
+            f'<div><div class="hdr-title">{escape(title)}</div>'
+            f'<div class="hdr-sub">{escape(subtitle)}</div></div></div>',
             unsafe_allow_html=True,
         )
-        df = get_df()
-        if df is None:
-            st.caption("No dataset yet.")
-        else:
-            st.markdown(f"**{get_source() or 'Dataset'}**")
-            st.caption(f"{len(df)} rows, {df.shape[1]} columns")
-            labels = history_labels()
-            if labels:
-                st.caption("Steps applied")
-                for i, label in enumerate(labels, 1):
-                    st.write(f"{i}. {label}")
-            if st.button(
-                "Undo last step",
-                icon=material_icon("undo"),
-                disabled=not can_undo(),
-                key="undo_btn",
-            ):
-                undo()
-                st.rerun()
+        return
 
-        st.divider()
-        auto = st.toggle(
-            "Go to the next step automatically",
-            value=auto_advance_enabled(),
-            key="auto_advance_toggle",
-            help="When a step is finished, open the next page without using the menu.",
+    title, subtitle = first, second
+    with heading_panel(), st.container(key="workbench_header", gap=None):
+        st.title(title, anchor=False)
+        st.caption(subtitle)
+        df = state.get_df()
+        task = st.session_state[state.TASK]
+        if state.get_clustering() is not None and not st.session_state[state.MODEL_NAME]:
+            task = "clustering"
+        values = (
+            ("Dataset", state.get_source() or "Dataset" if df is not None else "No data"),
+            ("Task", task.capitalize() if task else "Unassigned"),
         )
-        set_auto_advance(auto)
+        context = "".join(
+            f'<span class="wb-context-item"><small>{label}</small> {escape(str(value))}</span>'
+            for label, value in values
+        )
+        st.html(
+            f'<div class="wb-context">{context}'
+            '<button type="button" class="wb-appearance" data-wb-theme-trigger '
+            'aria-haspopup="menu">Appearance</button></div>'
+        )
 
 
-# ------------------------------------------------------------- components
-def page_header(icon: str, title: str, subtitle: str, color: str | None = None) -> None:
-    """Title block of a page. ``color`` is kept for old calls and ignored."""
-    st.markdown(
-        f'<div class="hdr"><div class="hdr-icon">{icon_html(icon, 26, PRIMARY)}</div>'
-        f'<div><div class="hdr-title">{title}</div>'
-        f'<div class="hdr-sub">{subtitle}</div></div></div>',
-        unsafe_allow_html=True,
+def page_link(page_path: str, label: str, icon: str, *, query_params=None) -> None:
+    """Display a navigation action when the page is registered."""
+    try:
+        st.page_link(page_path, label=label, icon=icon, query_params=query_params)
+    except StreamlitAPIException:
+        # Individual pages can also be served or tested as standalone scripts.
+        st.caption(label)
+
+
+def empty_state(title: str, body: str) -> None:
+    """Show the condition needed to use an empty section."""
+    st.html(
+        f'<div class="wb-empty"><strong>{escape(title)}</strong>'
+        f'<p>{escape(body)}</p></div>'
     )
 
 
+def require_data():
+    """Return the dataset or show the import action and stop the page."""
+    df = state.get_df()
+    if df is None:
+        empty_state(
+            "No dataset loaded",
+            "Choose an import method in the Data menu.",
+        )
+        st.stop()
+    return df
+
+
+# --------------------------------------------- compatibility & navigation helpers
 def pipeline_tracker() -> None:
     """Six steps that fill in as the user moves from Data to Export."""
-    done = progress()
+    done = state.progress()
     next_index = done.index(False) if False in done else -1
     parts = []
     for index, (icon, name, _page) in enumerate(STEPS):
@@ -378,7 +378,7 @@ def pipeline_tracker() -> None:
 
 def next_step_page() -> tuple[str, str] | None:
     """Return ``(page, label)`` of the first stage not finished yet, or None."""
-    done = progress()
+    done = state.progress()
     if False not in done:
         return None
     index = done.index(False)
@@ -401,41 +401,21 @@ def stat_card(label: str, value) -> None:
     )
 
 
-def require_data():
-    """Return the current DataFrame, or show a friendly stop screen."""
-    df = get_df()
-    if df is None:
-        sticker(
-            "No dataset yet",
-            "Import a file or build a small table on the Data page, then come back here.",
-            empty=True,
-        )
-        try:
-            st.page_link("pages/1_Data.py", label="Go to Data", icon=material_icon("data"))
-        except Exception:  # page run on its own, outside the multipage app
-            st.caption("Open the Data page from the sidebar.")
-        st.stop()
-    return df
-
-
-# ------------------------------------------------------------- navigation
 def advance(page: str, message: str | None = None) -> None:
-    """Call right after a step is finished (its result is already in the state).
-
-    Automatic mode opens ``page`` now. Otherwise the page reloads so the
-    sidebar is up to date, and the page shows its own next_step() button.
-    ``message`` is shown as a notification on the page that comes next.
-    """
+    """Navigate automatically when auto-advance is enabled, else reload."""
     if message:
-        queue_notice(message)
-    if auto_advance_enabled():
-        st.switch_page(page)
+        state.queue_notice(message)
+    if state.auto_advance_enabled():
+        try:
+            st.switch_page(page)
+        except StreamlitAPIException:
+            pass
     st.rerun()
 
 
 def next_step(page: str, label: str) -> None:
-    """A "continue" link at the end of a page. Use it once per page and target."""
+    """A "continue" link at the end of a page."""
     key = "next_step_" + re.sub(r"\W+", "_", page)
     st.write("")
     with st.container(key=key):
-        st.page_link(page, label=label, icon=material_icon("next"))
+        page_link(page, label, material_icon("next"))

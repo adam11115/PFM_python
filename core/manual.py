@@ -1,4 +1,3 @@
-"""US4: build a small dataset by hand. Call manual_dataset_builder() from 1_Data.py."""
 from __future__ import annotations
 
 import pandas as pd
@@ -18,7 +17,7 @@ def _coerce_numbers(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def manual_dataset_builder() -> bool:
-    """Render the builder. Returns True when a dataset was just created."""
+    
     left, right = st.columns([3, 1])
     names_text = left.text_input("Column names, separated by commas", "age, income, city")
     n_rows = right.number_input("Starting rows", min_value=1, max_value=200, value=5)
@@ -33,7 +32,7 @@ def manual_dataset_builder() -> bool:
 
     blank = pd.DataFrame({c: [None] * int(n_rows) for c in columns})
     signature = f"{'|'.join(columns)}-{int(n_rows)}"
-    edited = st.data_editor(blank, num_rows="dynamic", use_container_width=True,
+    edited = st.data_editor(blank, num_rows="dynamic", width="stretch",
                             key=f"manual_editor_{signature}")
 
     if st.button("Use this table", key="manual_use"):

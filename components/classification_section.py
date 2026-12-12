@@ -3,7 +3,6 @@
 Use it from pages/5_Results.py with render_classification_section().
 """
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -11,19 +10,15 @@ from sklearn.base import clone
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+from components.chart_display import show_figure
+from components.diagnostics import render_confusion_explorer
 from core.classification_plots import (
-    plot_confusion_heatmap,
     plot_decision_boundary,
     plot_roc_curve,
 )
 from core.models import build_pipeline
 from core.state import MODEL, MODEL_NAME, X_TEST, X_TRAIN, Y_TEST, Y_TRAIN
-from core.ui import sticker
-
-
-def _show(fig):
-    st.pyplot(fig)
-    plt.close(fig)
+from core.ui import empty_state
 
 
 def _two_feature_pipeline(model, model_name, X_two):
@@ -45,10 +40,9 @@ def render_classification_section():
     y_test = state.get(Y_TEST)
 
     if model is None or X_test is None or y_test is None or not hasattr(model, "classes_"):
-        sticker(
+        empty_state(
             "No classification model yet",
             "Train a classification model on the Model page to see its plots here.",
-            empty=True,
         )
         return
 
@@ -58,19 +52,14 @@ def render_classification_section():
     )
 
     with tab_matrix:
-        normalize = st.checkbox("Show the share of each actual class", key="cm_normalize")
         try:
-            _show(
-                plot_confusion_heatmap(
-                    y_test, model.predict(X_test), labels=model.classes_, normalize=normalize
-                )
-            )
+            render_confusion_explorer(model, X_test, y_test)
         except ValueError as error:
             st.warning(str(error))
 
     with tab_roc:
         try:
-            _show(plot_roc_curve(model, X_test, y_test))
+            show_figure(plot_roc_curve(model, X_test, y_test), "Receiver operating characteristic")
         except ValueError as error:
             st.warning(str(error))
 
@@ -102,10 +91,11 @@ def render_classification_section():
 
         try:
             pipe = _two_feature_pipeline(model, state.get(MODEL_NAME), X_two)
-            _show(
+            show_figure(
                 plot_decision_boundary(
                     pipe, X_two, y_two, title=f"Decision boundary: {feature_x} vs {feature_y}"
-                )
+                ),
+                "Decision boundary for the selected features",
             )
         except (ValueError, TypeError) as error:
             st.warning(str(error))

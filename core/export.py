@@ -26,7 +26,7 @@ def _validate_report_inputs(report_data, charts):
         if not isinstance(title, str) or not title.strip():
             raise ValueError("Report title must be a non-empty string.")
 
-    for section in ("dataset", "model", "metrics"):
+    for section in ("dataset", "preparation", "model", "metrics", "evaluation_context", "decision"):
         if section in report_data and not isinstance(report_data[section], dict):
             raise TypeError(
                 f"report_data['{section}'] must be a dictionary."
@@ -161,6 +161,7 @@ def generate_html_report(report_data, charts, output_path):
             "Dataset Information",
             report_data.get("dataset", {}),
         ),
+        _render_info_section("Data Preparation", report_data.get("preparation", {})),
         _render_info_section(
             "Model Information",
             report_data.get("model", {}),
@@ -170,6 +171,11 @@ def generate_html_report(report_data, charts, output_path):
             report_data.get("metrics", {}),
         ),
     ]
+
+    sections.extend([
+        _render_info_section("Evaluation Context", report_data.get("evaluation_context", {})),
+        _render_info_section("Model Decision", report_data.get("decision", {})),
+    ])
 
     chart_sections = []
 
@@ -321,6 +327,11 @@ def generate_pdf_report(report_data, charts, output_path):
             f"{key}: {_format_report_value(value)}"
         )
 
+    preparation = report_data.get("preparation", {})
+    if preparation:
+        sections.extend(["", "DATA PREPARATION"])
+        sections.extend(f"{key}: {_format_report_value(value)}" for key, value in preparation.items())
+
     sections.extend(["", "MODEL INFORMATION"])
 
     for key, value in report_data.get("model", {}).items():
@@ -334,6 +345,12 @@ def generate_pdf_report(report_data, charts, output_path):
         sections.append(
             f"{key}: {_format_report_value(value)}"
         )
+
+    for name, title in (("evaluation_context", "EVALUATION CONTEXT"), ("decision", "MODEL DECISION")):
+        details = report_data.get(name, {})
+        if details:
+            sections.extend(["", title])
+            sections.extend(f"{key}: {_format_report_value(value)}" for key, value in details.items())
 
     # Wrap long lines to keep the content inside the page.
     formatted_lines = []

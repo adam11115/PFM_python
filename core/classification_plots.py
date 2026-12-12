@@ -13,7 +13,7 @@ import seaborn as sns
 from sklearn.base import clone
 from sklearn.metrics import auc, confusion_matrix, roc_curve
 
-INK = "#2B1A4A"
+INK = "#15253C"
 
 
 # --------------------------------------------------------- confusion matrix
@@ -83,7 +83,7 @@ def plot_confusion_heatmap(y_true, y_pred, labels=None, normalize=False):
         shown,
         annot=True,
         fmt=number_format,
-        cmap="Purples",
+        cmap="Blues",
         xticklabels=names,
         yticklabels=names,
         linewidths=1,

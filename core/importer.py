@@ -10,6 +10,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+
 from core.data_loader import (
     list_samples,
     load_file,
@@ -18,9 +19,14 @@ from core.data_loader import (
     load_sample,
 )
 from core.preprocessing import summarize
-from core.state import get_df, get_source, set_dataset
+from core.state import get_df, get_source, log_event, set_dataset
 
-_SOURCES = ["Upload a file", "Sample dataset", "Web link", "OpenML"]
+_SOURCES = {
+    "file": "Upload a file",
+    "sample": "Sample dataset",
+    "web": "Web link",
+    "openml": "OpenML",
+}
 
 
 def _try_load(loader):
@@ -29,9 +35,12 @@ def _try_load(loader):
         with st.spinner("Loading..."):
             return loader()
     except ValueError as error:  # our own clear messages
+        log_event("Data", str(error), level="Error")
         st.error(str(error))
     except Exception as error:  # last safety net for the user interface
-        st.error(f"Could not load the data: {error}")
+        message = f"Could not load the data · {error}"
+        log_event("Data", message, level="Error")
+        st.error(message)
     return None
 
 
@@ -40,11 +49,14 @@ def _announce_target(target: str | None) -> None:
         st.toast(f"Suggested target column: {target}")
 
 
-def dataset_importer() -> bool:
+def dataset_importer(preferred_source: str = "") -> bool:
     """Render the importers. Returns True when a dataset was just loaded."""
-    source = st.radio(
-        "Where does your data come from?", _SOURCES, horizontal=True, key="import_source"
-    )
+    sources = list(_SOURCES.values())
+    source = _SOURCES.get(preferred_source)
+    if source is None:
+        source = st.radio(
+            "Where does your data come from?", sources, horizontal=True, key="import_source",
+        )
 
     if source == "Upload a file":
         uploaded = st.file_uploader(

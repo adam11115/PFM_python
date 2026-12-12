@@ -10,6 +10,9 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
+from core.workspace import output_panel
+
+from components.chart_display import show_figure
 from core.clustering import (
     KMEANS_DESCRIPTION,
     KMEANS_HYPERPARAMS,
@@ -20,8 +23,8 @@ from core.clustering import (
 )
 from core.model_io import model_to_bytes
 from core.results_export import MIME_BINARY, MIME_CSV, dataframe_csv_bytes
-from core.state import TARGET, TASK, get_clustering, get_df, set_clustering
-from core.ui import sticker
+from core.state import TARGET, TASK, get_clustering, get_df, mark_exported, record_experiment, set_clustering
+from core.ui import empty_state
 from core.visualization import plot_clusters_pca
 
 MAX_ELBOW_K = 15
@@ -123,14 +126,14 @@ def _plot_elbow(curve: pd.DataFrame):
     """Plot inertia (elbow) and silhouette scores across values of K."""
     fig, (ax_inertia, ax_sil) = plt.subplots(1, 2, figsize=(10, 4))
 
-    ax_inertia.plot(curve["k"], curve["inertia"], marker="o", color="#2B1A4A")
+    ax_inertia.plot(curve["k"], curve["inertia"], marker="o", color="#15253C")
     ax_inertia.set_title("Elbow curve (Inertia)")
     ax_inertia.set_xlabel("Number of clusters (K)")
     ax_inertia.set_ylabel("Inertia (lower = tighter)")
     ax_inertia.set_xticks(curve["k"])
 
     valid_sil = curve.dropna(subset=["silhouette"])
-    ax_sil.plot(valid_sil["k"], valid_sil["silhouette"], marker="o", color="#FF6BA4")
+    ax_sil.plot(valid_sil["k"], valid_sil["silhouette"], marker="o", color="#0A7F80")
     ax_sil.set_title("Silhouette score")
     ax_sil.set_xlabel("Number of clusters (K)")
     ax_sil.set_ylabel("Silhouette (higher = better)")
@@ -171,7 +174,7 @@ def _render_elbow_section(X: pd.DataFrame, params: dict) -> None:
             return
 
         fig = _plot_elbow(curve)
-        st.pyplot(fig)
+        show_figure(fig, "K-Means elbow and silhouette curves")
         plt.close(fig)
 
         valid_sil = curve.dropna(subset=["silhouette"])
@@ -230,17 +233,19 @@ def _render_run_section(X: pd.DataFrame, params: dict) -> None:
             }
         )
         st.session_state[TASK] = "clustering"
-        st.success(
-            f"K-Means trained with K = {params['n_clusters']} clusters. "
-            "Details are on the Results page."
-        )
+        record_experiment("K-Means", params, "clustering", metrics)
+        with output_panel():
+            st.success(
+                f"K-Means trained with K = {params['n_clusters']} clusters. "
+                "Details are on the Results page."
+            )
 
-        silhouette = metrics.get("Silhouette")
-        summary = {
-            "Silhouette": f"{silhouette:.4f}" if silhouette is not None else "N/A",
-            "Inertia": f"{metrics['Inertia']:.2f}",
-        }
-        st.table(pd.DataFrame.from_dict(summary, orient="index", columns=["Value"]))
+            silhouette = metrics.get("Silhouette")
+            summary = {
+                "Silhouette": f"{silhouette:.4f}" if silhouette is not None else "N/A",
+                "Inertia": f"{metrics['Inertia']:.2f}",
+            }
+            st.table(pd.DataFrame.from_dict(summary, orient="index", columns=["Value"]))
     elif get_clustering() is not None:
         existing = get_clustering()
         st.info(
@@ -270,7 +275,8 @@ def _render_downloads(labeled_df: pd.DataFrame, result: dict) -> None:
             file_name="clustered_dataset.csv",
             mime=MIME_CSV,
             key="clustering_download_csv",
-            use_container_width=True,
+            on_click=mark_exported,
+            width="stretch",
         )
     with right:
         st.download_button(
@@ -279,7 +285,8 @@ def _render_downloads(labeled_df: pd.DataFrame, result: dict) -> None:
             file_name="kmeans_model.joblib",
             mime=MIME_BINARY,
             key="clustering_download_model",
-            use_container_width=True,
+            on_click=mark_exported,
+            width="stretch",
         )
 
 
@@ -288,10 +295,9 @@ def render_clustering_results(df: pd.DataFrame | None = None) -> None:
     df = df if df is not None else get_df()
     result = get_clustering()
     if df is None or result is None:
-        sticker(
+        empty_state(
             "No clustering model yet",
             "Run K-Means on the Model page to see its results here.",
-            empty=True,
         )
         return
 
@@ -331,7 +337,7 @@ def render_clustering_results(df: pd.DataFrame | None = None) -> None:
     try:
         prepared = result["pipeline"][:-1].transform(df[columns])
         fig = plot_clusters_pca(prepared, result["labels"])
-        st.pyplot(fig)
+        show_figure(fig, "K-Means clusters projected with PCA")
         plt.close(fig)
     except (ValueError, TypeError) as error:
         st.info(f"2D PCA plot unavailable: {error}")
@@ -347,10 +353,9 @@ def render_clustering_section() -> None:
     """Render the Clustering setup and training workflow on the Model page."""
     df = get_df()
     if df is None:
-        sticker(
+        empty_state(
             "No dataset yet",
             "Import a dataset on the Data page before running K-Means.",
-            empty=True,
         )
         return
 

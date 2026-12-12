@@ -354,6 +354,7 @@ def build_export_files(
     X_test=None,
     y_test=None,
     chart_names=(),
+    report_context=None,
 ):
     """Build every file the user selected.
 
@@ -442,6 +443,9 @@ def build_export_files(
                 f"{model_info['Algorithm']} on {dataset_info['Source']}",
                 dataset_info, model_info, metrics,
             )
+            for section in ("preparation", "evaluation_context", "decision"):
+                if report_context and report_context.get(section):
+                    report[section] = report_context[section]
             if "report_html" in selection:
                 add(f"{prefix}_report.html", report_bytes("html", report, charts),
                     MIME_HTML, "A standalone report with the charts included.")

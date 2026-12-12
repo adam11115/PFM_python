@@ -122,7 +122,7 @@ def plot_feature_importance(pipeline, top_n: int = 15) -> Figure:
 
     figure = Figure(figsize=(8, max(3, 0.4 * len(top) + 1)))
     axes = figure.subplots()
-    axes.barh(top["feature"], top["importance"], color="#FF8DB9")
+    axes.barh(top["feature"], top["importance"], color="#2F65CE")
     axes.set_xlabel("Importance")
     axes.set_title("Feature importance")
     figure.tight_layout()
@@ -145,7 +145,7 @@ def plot_loss_curve(pipeline) -> Figure:
 
     figure = Figure(figsize=(8, 4))
     axes = figure.subplots()
-    axes.plot(range(1, len(loss) + 1), loss, color="#FF8DB9")
+    axes.plot(range(1, len(loss) + 1), loss, color="#2F65CE")
     axes.set_xlabel("Epoch")
     axes.set_ylabel("Loss")
     axes.set_title("Training loss")

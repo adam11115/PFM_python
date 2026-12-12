@@ -41,7 +41,6 @@ def _parse_ordinal_order(raw_order: str, series: pd.Series) -> list:
 
 def render_outliers_section(df: pd.DataFrame) -> None:
     """Render the outliers detection and handling controls (US9)."""
-    st.subheader("3. Outliers")
     numeric = _numeric_columns(df)
     if not numeric:
         st.info("No numeric columns available for outlier detection.")
@@ -102,13 +101,16 @@ def render_outliers_section(df: pd.DataFrame) -> None:
         except ValueError as error:
             st.error(str(error))
         else:
-            state.apply_step(f"Handle outliers ({method}, {action})", cleaned)
+            state.apply_step(
+                f"Handle outliers ({method}, {action})",
+                cleaned,
+                settings={"Columns": selected, "Method": method, "Threshold": threshold, "Action": action},
+            )
             st.rerun()
 
 
 def render_encoding_section(df: pd.DataFrame) -> None:
     """Render the categorical encoding controls (US10)."""
-    st.subheader("4. Categorical encoding")
     _, categorical = split_columns(df)
     if not categorical:
         st.info("No categorical columns to encode.")
@@ -166,5 +168,5 @@ def render_encoding_section(df: pd.DataFrame) -> None:
         except (ValueError, TypeError) as error:
             st.error(str(error))
         else:
-            state.apply_step("Encode categorical columns", encoded)
+            state.apply_step("Encode categorical columns", encoded, settings=config)
             st.rerun()
